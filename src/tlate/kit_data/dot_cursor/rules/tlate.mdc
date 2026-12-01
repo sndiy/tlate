@@ -1,0 +1,7 @@
+---
+description: "Document translation rules (tlate) and repository workflow rules (thin pointer to AGENTS.md)"
+alwaysApply: true
+---
+
+Follow all rules in `AGENTS.md` as the single source of truth for this repository.
+For document translation tasks using `tlate`, read `skills/tlate/SKILL.md`.

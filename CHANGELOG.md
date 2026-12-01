@@ -1,0 +1,54 @@
+# Changelog
+
+All notable changes to this project will be documented in this file. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versioning follows
+[Semantic Versioning](https://semver.org/).
+
+## [Unreleased]
+
+## [0.1.0] - 2026-12-01
+
+### Added
+- **Zero-dependency core engine & CLI (`tlate`):** Python `>=3.12` CLI providing `setup`, `init`,
+  `inspect`, `extract`, `ocr`, `pilot`, `batch`, `apply`, `compare`, `qa`, `review-sheet`, `verify`,
+  `glossary-scan`, and `lang check`, with `--dry-run`, structured exit codes (`0`–`7`), exclusive
+  file creation (`open(..., "xb")`), `MANIFEST.json` + source/output SHA-256 verification under
+  `tlate-output/<stem>_<LANG>_<timestamp>/`, and JSONL segment contract (`tlate/segments@1`) with
+  placeholder/span masking (`⟦P1⟧`, `⟦S1⟧…⟦/S1⟧`).
+- **Format handlers (`beta`):** Markdown, plain text (BOM/CRLF preservation), SRT, WebVTT, JSON,
+  Flutter ARB, YAML (`[yaml]`), Gettext PO/POT, Android `strings.xml`, DOCX/PPTX/XLSX (`[office]` via
+  `lxml`), HTML/XHTML, EPUB (uncompressed `mimetype` + `<dc:language>`), and PDF (`[pdf]` via
+  strictly optional `pymupdf`).
+- **Multi-language architecture (`--from` / `--to`):** requires explicit `--to <lang>` (`--from auto`
+  by default); ships `24` built-in language packs under `languages/<bcp47>/` (`pack.json`,
+  `style-guide.md`, `glossary-template.md`, mirrored in `tlate.languages_data`) starting at
+  `status: "draft"`, plus generic BCP-47 fallback (`sv-SE`, `ks-Arab`) with draft/generic stderr
+  warnings and `unchecked_rules` in `tlate qa` reports; updates format language metadata across DOCX,
+  PPTX, HTML, EPUB, PO, and ARB.
+- **Protection policy & archive safety:** pure-stdlib shared detector (`src/tlate/protection.py`)
+  enforced across `init`, `inspect`, `extract`, `ocr`, `apply`, and `compare` even without optional
+  extras — refuses `encrypted_open` and `drm` inputs upfront (exit `4`), requires explicit
+  `--allow-edit-restricted` (preserving OOXML restriction XML untouched; refusing `apply` on
+  edit-restricted PDFs) and `--allow-signed` (neutralizing output signatures and recording
+  `reports/provenance.json`), emits `"not a certified/sworn translation"` notices on legal-looking
+  or signed documents, and enforces ZIP path-traversal, zip-bomb, image pixel, and size/page/segment
+  limits (exit `4`).
+- **Adaptive PDF layout & bookmark preservation:** role classification and per-role harmonization
+  (`0.75x` title / `0.70x` other roles, `7.0pt` body floor), 5-step adaptive fitting order,
+  bookmark translation, `risky_layouts` detection (`multi_column`, `text_over_image`,
+  `rotated_or_vertical_text`, `form_fields`, `fixed_table_cells`), strict page-count parity by
+  default with opt-in `--allow-extra-pages`, and `tlate compare` side-by-side PNG diffs.
+- **Permissive hybrid OCR (`tlate ocr`):** per-page `text_layer` / `ocr` / `mixed` routing via
+  `pypdfium2` + `Pillow` + `tesserocr>=2.13.0` (`[ocr]`, requiring local `tessdata`) or system
+  `tesseract` CLI, IoU/coverage deduplication, `low_ocr_confidence` flagging, `--overlays`,
+  flagged-only `--export-crops` (`150` DPI, `<= 512 px`), and adaptive white-overlay redaction
+  (`ocr_overlay_replacement`) during `tlate apply`.
+- **Streaming, token efficiency & human review layer:** incremental JSONL extraction/OCR/QA with
+  `--resume` checkpoints, conservative `skip_rules`, exact dedup + append-only TM, structure-aware
+  batching with bounded context, relevant-only `--glossary` injection, `stable-prefix.md`, optional
+  `--wire-format compact` / `--fuzzy-tm`, strict `--budget-tokens` refusal without trimming (exit `7`),
+  `tlate pilot`, and `--review-csv` / `tlate review-sheet` RFC 4180 CSV templates.
+- **Agent Skill, rules & workspace setup:** `agentskills.io`-compliant `skills/tlate/SKILL.md`,
+  single-source English-only `AGENTS.md` with thin pointers (`CLAUDE.md`, `GEMINI.md`,
+  `.cursor/rules/tlate.mdc`, `.github/copilot-instructions.md`), `tlate setup` workspace bootstrap,
+  and deterministic evaluation/benchmark/layout-metric suites.

@@ -1,0 +1,22 @@
+cff-version: 1.2.0
+message: "If you cite or reference this software, please use the following metadata."
+type: software
+title: tlate
+abstract: >-
+  Deterministic extract, OCR, apply, and QA CLI paired with an agentskills.io Agent Skill and
+  AGENTS.md ruleset so AI coding agents translate documents across any language pair while
+  preserving layout and never overwriting source files.
+version: 0.1.0
+license: MIT
+repository-code: "https://github.com/sndiy/tlate"
+authors:
+  - given-names: "Sendy"
+    alias: "sndiy"
+keywords:
+  - translation
+  - localization
+  - multi-language
+  - ocr
+  - agent-skills
+  - agents-md
+  - cli

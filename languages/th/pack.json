@@ -1,0 +1,66 @@
+{
+  "code": "th",
+  "name": "Thai",
+  "bcp47_locale": "th-TH",
+  "status": "draft",
+  "reviewer": null,
+  "review_date": null,
+  "needs_native_review": true,
+  "known_gaps": [
+    "Draft pack awaiting maintainer sign-off; linguistic register/address choices require project glossary confirmation.",
+    "Needs native-speaker review for typography, false friends, and locale date/currency rules.",
+    "No stopword list configured for Latin-script leftover detection."
+  ],
+  "hunspell_dict": "th_TH",
+  "script": "thai",
+  "rtl": false,
+  "plural_forms": "nplurals=1; plural=0;",
+  "subtitle": {
+    "max_cps": 17.0,
+    "max_line_chars": 42
+  },
+  "expansion_ratio": {
+    "default": [
+      0.55,
+      1.7
+    ],
+    "pairs": {}
+  },
+  "typography": {
+    "quotation_marks": {
+      "primary_open": "“",
+      "primary_close": "”",
+      "secondary_open": "‘",
+      "secondary_close": "’"
+    },
+    "punctuation_spacing": "thai_space_between_clauses",
+    "decimal_separator": ".",
+    "thousands_separator": ",",
+    "date_format": "D MMMM YYYY",
+    "time_format": "HH:mm",
+    "currency_format": "target locale currency placement",
+    "unit_format": "SI with space (10 km)",
+    "ellipsis": "...",
+    "list_punctuation": "locale_standard",
+    "capitalization": "none",
+    "abbreviations": "locale_standard"
+  },
+  "script_rules": {
+    "rtl": false,
+    "no_space_script": true,
+    "line_break_rule": "thai_syllable_boundary",
+    "word_break_rule": "dictionary_word_break",
+    "shaping": "thai_combining",
+    "font_requirements": [
+      "Noto Sans Thai",
+      "Leelawadee UI"
+    ]
+  },
+  "stopwords": [],
+  "do_not_translate_rules": [
+    "Keep source code, inline code spans, variable/key/ID names, and CLI flags unchanged.",
+    "Keep URLs, email addresses, and file paths verbatim.",
+    "Preserve protected tokens (⟦P1⟧, ⟦S1⟧...⟦/S1⟧), placeholders ({name}, {{x}}, %s, %1$s), and markup tags.",
+    "Preserve formulas, raw data numbers, and proper names of people, brands, products, and work titles."
+  ]
+}

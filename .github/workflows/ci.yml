@@ -1,0 +1,91 @@
+name: CI
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+  schedule:
+    - cron: "0 3 1 * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  lint-and-checks:
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: Install package with dev and optional pdf extra
+        run: pip install -e ".[dev,pdf]"
+      - name: Verify dependency consistency
+        run: pip check
+      - name: Ruff lint
+        run: ruff check src tests scripts evals
+      - name: Validate Agent Skill (agentskills.io)
+        run: python scripts/validate_skill.py --strict-tlate
+      - name: Check local Markdown links
+        run: python scripts/check_markdown_links.py
+      - name: Check dependency license notices and installed metadata
+        run: python scripts/check_licenses.py
+      - name: Check English-only tool language
+        run: python scripts/check_tool_language.py
+      - name: Validate language packs
+        run: tlate lang check
+      - name: Run deterministic evaluation suite
+        run: python evals/run_evals.py
+
+  test:
+    if: github.event_name != 'schedule'
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        python-version: ["3.12", "3.13", "3.14", "3.15"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install package with dev extras
+        run: pip install -e ".[dev]"
+      - name: Verify dependency consistency
+        run: pip check
+      - name: Run test suite (non-PDF)
+        run: python -m pytest -q --ignore=tests/test_format_pdf.py
+
+  test-pdf-and-ocr-optional:
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: Install package with dev, pdf, and ocr extras
+        run: pip install -e ".[dev,pdf,ocr]"
+      - name: Verify dependency consistency
+        run: pip check
+      - name: Run full test suite including PDF and OCR tests
+        run: python -m pytest -q
+
+  security-audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: Install package, dev/pdf/ocr extras, and pip-audit
+        run: pip install -e ".[dev,pdf,ocr]" pip-audit
+      - name: Verify dependency consistency
+        run: pip check
+      - name: Audit installed packages for known vulnerabilities
+        run: pip-audit
+      - name: Check dependency license notices and installed metadata
+        run: python scripts/check_licenses.py

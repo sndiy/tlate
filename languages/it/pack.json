@@ -1,0 +1,97 @@
+{
+  "code": "it",
+  "name": "Italian",
+  "bcp47_locale": "it-IT",
+  "status": "draft",
+  "reviewer": null,
+  "review_date": null,
+  "needs_native_review": true,
+  "known_gaps": [
+    "Draft pack awaiting maintainer sign-off; linguistic register/address choices require project glossary confirmation.",
+    "Needs native-speaker review for typography, false friends, and locale date/currency rules."
+  ],
+  "hunspell_dict": "it_IT",
+  "script": "latin",
+  "rtl": false,
+  "plural_forms": "nplurals=2; plural=(n != 1);",
+  "subtitle": {
+    "max_cps": 17.0,
+    "max_line_chars": 42
+  },
+  "expansion_ratio": {
+    "default": [
+      0.7,
+      1.6
+    ],
+    "pairs": {
+      "en": [
+        0.7,
+        1.6
+      ]
+    }
+  },
+  "typography": {
+    "quotation_marks": {
+      "primary_open": "«",
+      "primary_close": "»",
+      "secondary_open": "“",
+      "secondary_close": "”"
+    },
+    "punctuation_spacing": "no_space_before_punct",
+    "decimal_separator": ",",
+    "thousands_separator": ".",
+    "date_format": "D MMMM YYYY",
+    "time_format": "HH:mm",
+    "currency_format": "target locale currency placement",
+    "unit_format": "SI with space (10 km)",
+    "ellipsis": "...",
+    "list_punctuation": "locale_standard",
+    "capitalization": "sentence_case",
+    "abbreviations": "locale_standard"
+  },
+  "script_rules": {
+    "rtl": false,
+    "no_space_script": false,
+    "line_break_rule": "word_boundary",
+    "word_break_rule": "no_midword_break",
+    "shaping": "none",
+    "font_requirements": [
+      "Nimbus Sans",
+      "Liberation Sans"
+    ]
+  },
+  "stopwords": [
+    "il",
+    "lo",
+    "la",
+    "i",
+    "gli",
+    "le",
+    "un",
+    "una",
+    "e",
+    "o",
+    "di",
+    "del",
+    "della",
+    "in",
+    "con",
+    "su",
+    "per",
+    "tra",
+    "fra",
+    "che",
+    "non",
+    "è",
+    "sono",
+    "era",
+    "questo",
+    "questa"
+  ],
+  "do_not_translate_rules": [
+    "Keep source code, inline code spans, variable/key/ID names, and CLI flags unchanged.",
+    "Keep URLs, email addresses, and file paths verbatim.",
+    "Preserve protected tokens (⟦P1⟧, ⟦S1⟧...⟦/S1⟧), placeholders ({name}, {{x}}, %s, %1$s), and markup tags.",
+    "Preserve formulas, raw data numbers, and proper names of people, brands, products, and work titles."
+  ]
+}

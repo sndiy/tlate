@@ -1,0 +1,32 @@
+# Pre-commit configuration (for local contributors: `pre-commit install`).
+# Note: AI agents must NOT run `pre-commit install` per the Git rules in AGENTS.md.
+repos:
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.17.6 # 9026c9127e153371d7a78dfcb0c45ae2046a3d10
+    hooks:
+      - id: ruff
+        args: [--fix]
+        files: ^(src|tests|scripts|evals)/
+
+  - repo: local
+    hooks:
+      - id: validate-skill
+        name: Validate Agent Skill (agentskills.io)
+        entry: python scripts/validate_skill.py --strict-tlate
+        language: system
+        pass_filenames: false
+      - id: check-markdown-links
+        name: Check local Markdown links
+        entry: python scripts/check_markdown_links.py
+        language: system
+        pass_filenames: false
+      - id: check-licenses
+        name: Check dependency license notices
+        entry: python scripts/check_licenses.py
+        language: system
+        pass_filenames: false
+      - id: check-tool-language
+        name: Check English-only tool language
+        entry: python scripts/check_tool_language.py
+        language: system
+        pass_filenames: false

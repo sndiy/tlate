@@ -1,0 +1,92 @@
+{
+  "code": "ar",
+  "name": "Arabic",
+  "bcp47_locale": "ar-SA",
+  "status": "draft",
+  "reviewer": null,
+  "review_date": null,
+  "needs_native_review": true,
+  "known_gaps": [
+    "Draft pack awaiting maintainer sign-off; linguistic register/address choices require project glossary confirmation.",
+    "Needs native-speaker review for typography, false friends, and locale date/currency rules.",
+    "Bidirectional mixed LTR/RTL ordering and Arabic/Hebrew PDF extraction require visual review."
+  ],
+  "hunspell_dict": "ar",
+  "script": "arabic",
+  "rtl": true,
+  "plural_forms": "nplurals=6; plural=(n==0 ? 0 : n==1 ? 1 : n==2 ? 2 : n%100>=3 && n%100<=10 ? 3 : n%100>=11 && n%100<=99 ? 4 : 5);",
+  "subtitle": {
+    "max_cps": 17.0,
+    "max_line_chars": 42
+  },
+  "expansion_ratio": {
+    "default": [
+      0.55,
+      1.5
+    ],
+    "pairs": {
+      "en": [
+        0.55,
+        1.5
+      ]
+    }
+  },
+  "typography": {
+    "quotation_marks": {
+      "primary_open": "«",
+      "primary_close": "»",
+      "secondary_open": "“",
+      "secondary_close": "”"
+    },
+    "punctuation_spacing": "arabic_punct_no_space_before (، ؛ ؟)",
+    "decimal_separator": ".",
+    "thousands_separator": ",",
+    "date_format": "D MMMM YYYY",
+    "time_format": "HH:mm",
+    "currency_format": "1,000 ر.س / $79.99",
+    "unit_format": "SI with space",
+    "ellipsis": "...",
+    "list_punctuation": "arabic_comma (،) without space before",
+    "capitalization": "none",
+    "abbreviations": "avoid_ambiguous_initials"
+  },
+  "script_rules": {
+    "rtl": true,
+    "no_space_script": false,
+    "line_break_rule": "word_boundary",
+    "word_break_rule": "no_midword_break",
+    "shaping": "arabic_contextual",
+    "font_requirements": [
+      "Noto Naskh Arabic",
+      "Amiri"
+    ]
+  },
+  "stopwords": [
+    "في",
+    "من",
+    "على",
+    "إلى",
+    "عن",
+    "مع",
+    "هذا",
+    "هذه",
+    "التي",
+    "الذي",
+    "أن",
+    "إن",
+    "لا",
+    "ما",
+    "هو",
+    "هي",
+    "كان",
+    "كما",
+    "أو",
+    "كل"
+  ],
+  "do_not_translate_rules": [
+    "Keep source code, inline code spans, variable/key/ID names, and CLI flags unchanged.",
+    "Keep URLs, email addresses, and file paths verbatim.",
+    "Preserve protected tokens (⟦P1⟧, ⟦S1⟧...⟦/S1⟧), placeholders ({name}, {{x}}, %s, %1$s), and markup tags.",
+    "Preserve formulas, raw data numbers, and proper names of people, brands, products, and work titles."
+  ]
+}

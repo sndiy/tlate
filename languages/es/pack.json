@@ -1,0 +1,110 @@
+{
+  "code": "es",
+  "name": "Spanish",
+  "bcp47_locale": "es-ES",
+  "status": "draft",
+  "reviewer": null,
+  "review_date": null,
+  "needs_native_review": true,
+  "known_gaps": [
+    "Draft pack awaiting maintainer sign-off; linguistic register/address choices require project glossary confirmation.",
+    "Needs native-speaker review for typography, false friends, and locale date/currency rules."
+  ],
+  "hunspell_dict": "es_ES",
+  "script": "latin",
+  "rtl": false,
+  "plural_forms": "nplurals=2; plural=(n != 1);",
+  "subtitle": {
+    "max_cps": 17.0,
+    "max_line_chars": 42
+  },
+  "expansion_ratio": {
+    "default": [
+      0.7,
+      1.6
+    ],
+    "pairs": {
+      "en": [
+        0.7,
+        1.6
+      ]
+    }
+  },
+  "typography": {
+    "quotation_marks": {
+      "primary_open": "«",
+      "primary_close": "»",
+      "secondary_open": "“",
+      "secondary_close": "”"
+    },
+    "punctuation_spacing": "no_space_before_punct_use_inverted_¿¡",
+    "decimal_separator": ",",
+    "thousands_separator": ".",
+    "date_format": "D de MMMM de YYYY",
+    "time_format": "HH:mm",
+    "currency_format": "1.250,50 € / US$79.99",
+    "unit_format": "SI with space",
+    "ellipsis": "...",
+    "list_punctuation": "no_serial_comma_before_y",
+    "capitalization": "sentence_case_headings",
+    "abbreviations": "standard_rae_periods"
+  },
+  "script_rules": {
+    "rtl": false,
+    "no_space_script": false,
+    "line_break_rule": "word_boundary",
+    "word_break_rule": "no_midword_break",
+    "shaping": "none",
+    "font_requirements": [
+      "Nimbus Sans",
+      "Liberation Sans"
+    ]
+  },
+  "stopwords": [
+    "el",
+    "la",
+    "los",
+    "las",
+    "un",
+    "una",
+    "unos",
+    "unas",
+    "y",
+    "o",
+    "de",
+    "del",
+    "en",
+    "a",
+    "por",
+    "para",
+    "con",
+    "sin",
+    "sobre",
+    "entre",
+    "que",
+    "como",
+    "pero",
+    "si",
+    "no",
+    "es",
+    "son",
+    "era",
+    "fue",
+    "ser",
+    "estar",
+    "tener",
+    "hacer",
+    "este",
+    "esta",
+    "estos",
+    "estas",
+    "su",
+    "sus"
+  ],
+  "do_not_translate_rules": [
+    "Keep source code, inline code spans, variable/key/ID names, and CLI flags unchanged.",
+    "Keep URLs, email addresses, and file paths verbatim.",
+    "Preserve protected tokens (⟦P1⟧, ⟦S1⟧...⟦/S1⟧), placeholders ({name}, {{x}}, %s, %1$s), and markup tags.",
+    "Preserve formulas, raw data numbers, and proper names of people, brands, products, and work titles."
+  ]
+}

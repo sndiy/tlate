@@ -1,0 +1,162 @@
+{
+  "code": "en",
+  "name": "English",
+  "bcp47_locale": "en-US",
+  "status": "draft",
+  "reviewer": null,
+  "review_date": null,
+  "needs_native_review": false,
+  "known_gaps": [
+    "Draft pack awaiting maintainer sign-off; linguistic register/address choices require project glossary confirmation."
+  ],
+  "hunspell_dict": "en_US",
+  "script": "latin",
+  "rtl": false,
+  "plural_forms": "nplurals=2; plural=(n != 1);",
+  "subtitle": {
+    "max_cps": 17.0,
+    "max_line_chars": 42
+  },
+  "expansion_ratio": {
+    "default": [
+      0.6,
+      1.5
+    ],
+    "pairs": {
+      "id": [
+        0.6,
+        1.35
+      ],
+      "ja": [
+        1.0,
+        4.5
+      ],
+      "zh": [
+        1.0,
+        4.5
+      ],
+      "ko": [
+        1.0,
+        4.5
+      ]
+    }
+  },
+  "typography": {
+    "quotation_marks": {
+      "primary_open": "“",
+      "primary_close": "”",
+      "secondary_open": "‘",
+      "secondary_close": "’"
+    },
+    "punctuation_spacing": "no_space_before_punct",
+    "decimal_separator": ".",
+    "thousands_separator": ",",
+    "date_format": "MMMM D, YYYY (US) / D MMMM YYYY (UK)",
+    "time_format": "h:mm a / HH:mm",
+    "currency_format": "$1,250.50",
+    "unit_format": "SI with space (10 km, 5 kg)",
+    "ellipsis": "...",
+    "list_punctuation": "oxford_comma_optional_keep_consistent",
+    "capitalization": "sentence_case_or_title_case_headings",
+    "abbreviations": "standard_periods"
+  },
+  "script_rules": {
+    "rtl": false,
+    "no_space_script": false,
+    "line_break_rule": "word_boundary",
+    "word_break_rule": "no_midword_break",
+    "shaping": "none",
+    "font_requirements": [
+      "Nimbus Sans",
+      "Liberation Sans"
+    ]
+  },
+  "stopwords": [
+    "the",
+    "and",
+    "of",
+    "to",
+    "is",
+    "that",
+    "with",
+    "for",
+    "are",
+    "you",
+    "this",
+    "it",
+    "as",
+    "be",
+    "was",
+    "were",
+    "by",
+    "on",
+    "at",
+    "from",
+    "or",
+    "an",
+    "not",
+    "have",
+    "has",
+    "had",
+    "they",
+    "their",
+    "there",
+    "which",
+    "will",
+    "would",
+    "can",
+    "could",
+    "should",
+    "our",
+    "your",
+    "we",
+    "he",
+    "she",
+    "his",
+    "her",
+    "but",
+    "if",
+    "so",
+    "than",
+    "then",
+    "these",
+    "those",
+    "into",
+    "about",
+    "also",
+    "more",
+    "most",
+    "such",
+    "what",
+    "when",
+    "where",
+    "who",
+    "whom",
+    "why",
+    "how",
+    "been",
+    "being",
+    "do",
+    "does",
+    "did",
+    "done",
+    "just",
+    "only",
+    "over",
+    "under",
+    "between",
+    "each",
+    "other",
+    "any",
+    "some",
+    "all",
+    "a",
+    "in"
+  ],
+  "do_not_translate_rules": [
+    "Keep source code, inline code spans, variable/key/ID names, and CLI flags unchanged.",
+    "Keep URLs, email addresses, and file paths verbatim.",
+    "Preserve protected tokens (⟦P1⟧, ⟦S1⟧...⟦/S1⟧), placeholders ({name}, {{x}}, %s, %1$s), and markup tags.",
+    "Preserve formulas, raw data numbers, and proper names of people, brands, products, and work titles."
+  ]
+}

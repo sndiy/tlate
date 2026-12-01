@@ -1,0 +1,78 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "tlate"
+version = "0.1.0"
+description = "Deterministic extract/apply/QA engine so AI agents translate documents across languages without overwriting sources."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md"]
+authors = [{ name = "Sendy" }]
+requires-python = ">=3.12"
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
+    "Topic :: Text Processing :: Linguistic",
+]
+dependencies = []
+
+[project.optional-dependencies]
+office = ["lxml>=6.0"]
+yaml = ["PyYAML>=6.0.2"]
+# PyMuPDF is dual-licensed AGPL-3.0 / Artifex commercial. Optional, never vendored.
+pdf = ["pymupdf>=1.28.2"]
+compare = ["Pillow>=12.0"]
+ocr = ["pypdfium2>=5.0", "Pillow>=12.0", "tesserocr>=2.13.0"]
+all = ["lxml>=6.0", "PyYAML>=6.0.2", "pymupdf>=1.28.2", "Pillow>=12.0"]
+dev = [
+    "pytest>=9.0",
+    "ruff>=0.14",
+    "lxml>=6.0",
+    "PyYAML>=6.0.2",
+    "Pillow>=12.0",
+    "pypdfium2>=5.0",
+]
+
+[project.urls]
+Homepage = "https://github.com/sndiy/tlate"
+Repository = "https://github.com/sndiy/tlate"
+Issues = "https://github.com/sndiy/tlate/issues"
+
+[project.scripts]
+tlate = "tlate.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+tlate = [
+    "kit_data/*.md",
+    "kit_data/dot_cursor/rules/*.mdc",
+    "kit_data/dot_github/*.md",
+    "kit_data/skills/tlate/*.md",
+    "kit_data/skills/tlate/assets/*.md",
+    "kit_data/skills/tlate/references/*.md",
+    "kit_data/skills/tlate/references/style-guides/*.md",
+    "languages_data/*/*.json",
+    "languages_data/*/*.md",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+addopts = "-ra"
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]
+ignore = ["B905"]

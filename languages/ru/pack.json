@@ -1,0 +1,106 @@
+{
+  "code": "ru",
+  "name": "Russian",
+  "bcp47_locale": "ru-RU",
+  "status": "draft",
+  "reviewer": null,
+  "review_date": null,
+  "needs_native_review": true,
+  "known_gaps": [
+    "Draft pack awaiting maintainer sign-off; linguistic register/address choices require project glossary confirmation.",
+    "Needs native-speaker review for typography, false friends, and locale date/currency rules."
+  ],
+  "hunspell_dict": "ru_RU",
+  "script": "cyrillic",
+  "rtl": false,
+  "plural_forms": "nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<12 || n%100>14) ? 1 : 2);",
+  "subtitle": {
+    "max_cps": 17.0,
+    "max_line_chars": 42
+  },
+  "expansion_ratio": {
+    "default": [
+      0.55,
+      1.7
+    ],
+    "pairs": {}
+  },
+  "typography": {
+    "quotation_marks": {
+      "primary_open": "«",
+      "primary_close": "»",
+      "secondary_open": "„",
+      "secondary_close": "“"
+    },
+    "punctuation_spacing": "no_space_before_punct",
+    "decimal_separator": ",",
+    "thousands_separator": " ",
+    "date_format": "D MMMM YYYY г.",
+    "time_format": "HH:mm",
+    "currency_format": "1 250,50 ₽",
+    "unit_format": "SI with space",
+    "ellipsis": "...",
+    "list_punctuation": "no_serial_comma_before_i",
+    "capitalization": "sentence_case_headings",
+    "abbreviations": "standard_periods (т. д.)"
+  },
+  "script_rules": {
+    "rtl": false,
+    "no_space_script": false,
+    "line_break_rule": "word_boundary",
+    "word_break_rule": "no_midword_break",
+    "shaping": "none",
+    "font_requirements": [
+      "Nimbus Sans",
+      "DejaVu Sans"
+    ]
+  },
+  "stopwords": [
+    "и",
+    "в",
+    "во",
+    "не",
+    "что",
+    "он",
+    "на",
+    "я",
+    "с",
+    "со",
+    "как",
+    "а",
+    "то",
+    "все",
+    "она",
+    "так",
+    "его",
+    "но",
+    "да",
+    "ты",
+    "к",
+    "у",
+    "же",
+    "вы",
+    "за",
+    "бы",
+    "по",
+    "только",
+    "ее",
+    "мне",
+    "было",
+    "вот",
+    "от",
+    "меня",
+    "еще",
+    "нет",
+    "о",
+    "из",
+    "ему",
+    "теперь"
+  ],
+  "do_not_translate_rules": [
+    "Keep source code, inline code spans, variable/key/ID names, and CLI flags unchanged.",
+    "Keep URLs, email addresses, and file paths verbatim.",
+    "Preserve protected tokens (⟦P1⟧, ⟦S1⟧...⟦/S1⟧), placeholders ({name}, {{x}}, %s, %1$s), and markup tags.",
+    "Preserve formulas, raw data numbers, and proper names of people, brands, products, and work titles."
+  ]
+}

@@ -1,0 +1,84 @@
+{
+  "code": "ja",
+  "name": "Japanese",
+  "bcp47_locale": "ja-JP",
+  "status": "draft",
+  "reviewer": null,
+  "review_date": null,
+  "needs_native_review": true,
+  "known_gaps": [
+    "Draft pack awaiting maintainer sign-off; linguistic register/address choices require project glossary confirmation.",
+    "Needs native-speaker review for typography, false friends, and locale date/currency rules.",
+    "No stopword list configured for Latin-script leftover detection.",
+    "No default Hunspell dictionary configured; spellcheck is skipped in QA."
+  ],
+  "hunspell_dict": null,
+  "script": "cjk",
+  "rtl": false,
+  "plural_forms": "nplurals=1; plural=0;",
+  "subtitle": {
+    "max_cps": 12.0,
+    "max_line_chars": 18
+  },
+  "expansion_ratio": {
+    "default": [
+      0.2,
+      1.0
+    ],
+    "pairs": {
+      "en": [
+        0.2,
+        1.0
+      ],
+      "ja": [
+        0.4,
+        1.8
+      ],
+      "zh": [
+        0.4,
+        1.8
+      ],
+      "ko": [
+        0.4,
+        1.8
+      ]
+    }
+  },
+  "typography": {
+    "quotation_marks": {
+      "primary_open": "「",
+      "primary_close": "」",
+      "secondary_open": "『",
+      "secondary_close": "』"
+    },
+    "punctuation_spacing": "fullwidth_no_space",
+    "decimal_separator": ".",
+    "thousands_separator": ",",
+    "date_format": "YYYY年M月D日",
+    "time_format": "HH:mm",
+    "currency_format": "¥1,000 / 1,000円",
+    "unit_format": "SI attached or spaced consistently (10 km / 10km)",
+    "ellipsis": "……",
+    "list_punctuation": "touten_or_nakaguro (、・)",
+    "capitalization": "none",
+    "abbreviations": "latin_acronyms_or_katakana"
+  },
+  "script_rules": {
+    "rtl": false,
+    "no_space_script": true,
+    "line_break_rule": "cjk_anywhere",
+    "word_break_rule": "break_all_cjk",
+    "shaping": "none",
+    "font_requirements": [
+      "Droid Sans Fallback",
+      "Noto Sans CJK JP"
+    ]
+  },
+  "stopwords": [],
+  "do_not_translate_rules": [
+    "Keep source code, inline code spans, variable/key/ID names, and CLI flags unchanged.",
+    "Keep URLs, email addresses, and file paths verbatim.",
+    "Preserve protected tokens (⟦P1⟧, ⟦S1⟧...⟦/S1⟧), placeholders ({name}, {{x}}, %s, %1$s), and markup tags.",
+    "Preserve formulas, raw data numbers, and proper names of people, brands, products, and work titles."
+  ]
+}
