@@ -127,3 +127,21 @@ downloads/`tessdata`/network access, or writes outside the workspace.
    fixtures and demo assets tracked (`!tests/fixtures/**`, `!docs/demo/**`).
 4. At the end of each development checkpoint, record a **"Suggested commit"** section in
    `docs/PROGRESS.md` (list of changed files + one Conventional Commits message suggestion).
+
+## G. Versioning & Release Notification Rules (Applies to All Agents)
+1. **Bump the version whenever repository code, tests, rules, skills, or packaged metadata change**
+   using Semantic Versioning (`MAJOR.MINOR.PATCH`):
+   - **PATCH (`X.Y.Z+1`)**: bug fixes, CI/test fixes, rule or documentation updates shipped in the
+     package, or internal refactors without new user-facing features.
+   - **MINOR (`X.Y+1.0`)**: new backwards-compatible features, formats, CLI options/commands,
+     language packs, or workflow capabilities.
+   - **MAJOR (`X+1.0.0`)**: breaking CLI, API, `tlate/segments@1` schema, or compatibility changes
+     (or `1.0.0` stable release).
+2. **Keep all version declarations in sync** in the same change set:
+   - `pyproject.toml` (`[project].version`)
+   - `src/tlate/__init__.py` (`__version__`)
+   - `CITATION.cff` (`version`)
+   - `README.md` (title heading `# tlate (\`<version>\`)`)
+   - `CHANGELOG.md` (add or update the corresponding `[<version>]` entry)
+3. **Always notify the user at the end of the chat** whenever the version changes, clearly stating
+   the old version, new version, bump type (`patch` / `minor` / `major`), and a brief reason.

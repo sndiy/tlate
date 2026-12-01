@@ -6,6 +6,19 @@ All notable changes to this project will be documented in this file. The format 
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-02
+
+### Fixed
+- Guard optional `pymupdf` imports with `pytest.importorskip` in `tests/test_format_pdf.py`,
+  `tests/test_pdf_layout.py`, and `tests/test_pdf_adaptive_layout.py` so non-PDF CI jobs pass cleanly.
+- Use absolute GitHub URLs for documentation links and the demo image in `README.md` so PyPI
+  project page links and images resolve cleanly.
+
+### Changed
+- Added Section G (Semantic Versioning & Release Notification Rules) to `AGENTS.md` and synced
+  `src/tlate/kit_data/AGENTS.md`.
+- Updated repository URL metadata to `https://github.com/sndiy/tlate` and author metadata to `Sendy`.
+
 ## [0.1.0] - 2026-12-01
 
 ### Added

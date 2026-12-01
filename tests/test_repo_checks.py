@@ -2,9 +2,12 @@
 
 import importlib.util
 import json
+import tomllib
 
 import yaml
 from helpers import ROOT
+
+from tlate import __version__
 
 
 def _load(rel: str, name: str):
@@ -178,7 +181,10 @@ def test_ci_precommit_and_citation_yaml_are_valid():
     assert "repos" in pc and len(pc["repos"]) >= 2
     assert "evals" in pc["repos"][0]["hooks"][0]["files"]
 
+    pyproject = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    assert pyproject["project"]["version"] == __version__
+
     cff = yaml.safe_load((ROOT / "CITATION.cff").read_text(encoding="utf-8"))
-    assert cff["cff-version"] == "1.2.0" and cff["title"] == "tlate" and cff["version"] == "0.1.0"
+    assert cff["cff-version"] == "1.2.0" and cff["title"] == "tlate" and cff["version"] == __version__
     assert cff["repository-code"] == "https://github.com/sndiy/tlate"
     assert cff["authors"] == [{"given-names": "Sendy", "alias": "sndiy"}]

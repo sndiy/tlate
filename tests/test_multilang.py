@@ -1,6 +1,7 @@
 """Multi-language support tests: registry, CLI --from/--to, formats, QA, glossary, and backward compatibility."""
 
 import json
+import re
 import zipfile
 from pathlib import Path
 
@@ -448,7 +449,7 @@ def test_tlate_package_metadata_schema_and_pdf_engine_env(tmp_path, monkeypatch)
     from tlate.safety import make_result_dir
     from tlate.segments import SCHEMA, SUPPORTED_SCHEMAS, write_segments
 
-    assert __version__ == "0.1.0"
+    assert re.fullmatch(r"\d+\.\d+\.\d+", __version__)
     assert SCHEMA == "tlate/segments@1"
     assert SUPPORTED_SCHEMAS == (SCHEMA,)
 
@@ -472,7 +473,7 @@ def test_tlate_package_metadata_schema_and_pdf_engine_env(tmp_path, monkeypatch)
     res_dir = make_result_dir(src, tmp_path / "res", target_lang="id")
     manifest = json.loads((res_dir / "MANIFEST.json").read_text(encoding="utf-8"))
     assert manifest["tool"] == "tlate"
-    assert manifest["tool_version"] == "0.1.0"
+    assert manifest["tool_version"] == __version__
 
     # Env var TLATE_PDF_ENGINE selects/validates the configured engine
     monkeypatch.setenv("TLATE_PDF_ENGINE", "custom_engine")
