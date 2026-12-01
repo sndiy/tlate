@@ -8,7 +8,7 @@ import sys
 from io import BytesIO
 from pathlib import Path
 
-import pymupdf
+import pytest
 from helpers import cli, run_roundtrip
 from PIL import Image
 
@@ -28,6 +28,8 @@ from tlate.pdf.layout import (
 )
 from tlate.pdf.pymupdf_engine import PyMuPdfEngine
 from tlate.segments import Segment
+
+pymupdf = pytest.importorskip("pymupdf", reason="PDF layout tests require optional [pdf] extra")
 
 
 def test_role_classification_hierarchy():

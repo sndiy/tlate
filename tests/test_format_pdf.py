@@ -4,7 +4,6 @@ import json
 from io import BytesIO
 from pathlib import Path
 
-import pymupdf
 import pytest
 from helpers import cli, run_roundtrip
 from PIL import Image
@@ -14,6 +13,8 @@ from tlate.formats.base import ApplyOptions
 from tlate.formats.pdf import PdfHandler
 from tlate.pdf import PdfBlock, PdfEngine, PdfRenderResult
 from tlate.qa import run_qa
+
+pymupdf = pytest.importorskip("pymupdf", reason="PDF format tests require optional [pdf] extra")
 
 
 def _make_sample_pdf(path: Path) -> Path:

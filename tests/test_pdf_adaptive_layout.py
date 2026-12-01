@@ -8,13 +8,15 @@ import sys
 from io import BytesIO
 from pathlib import Path
 
-import pymupdf
+import pytest
 from PIL import Image
 
 from tlate.formats.base import ApplyOptions
 from tlate.formats.pdf import PdfHandler
 from tlate.pdf.metrics import evaluate_pdf_layout
 from tlate.pdf.pymupdf_engine import PyMuPdfEngine
+
+pymupdf = pytest.importorskip("pymupdf", reason="PDF adaptive layout tests require optional [pdf] extra")
 
 ROOT = Path(__file__).resolve().parents[1]
 
