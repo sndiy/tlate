@@ -13,7 +13,7 @@ from tlate.formats.base import ApplyOptions, FormatHandler, RenderReport
 from tlate.languages import normalize_lang
 from tlate.limits import ResourceLimits, check_file_size, check_segment_count, flag_oversized_segment
 from tlate.memory import TranslationMemory, normalize_key
-from tlate.protect import check_tokens
+from tlate.protect import apply_extra_patterns, check_tokens, has_translatable_text
 from tlate.protection import (
     LEGAL_NOTICE_MESSAGE,
     LegalContentScanner,
@@ -42,12 +42,13 @@ def _prepare_handler_with_policy(
     command: str = "extract",
     allow_edit_restricted: bool = False,
     allow_signed: bool = False,
+    config=None,
 ) -> tuple[FormatHandler, ProtectionReport]:
     source = Path(source)
     if not source.is_file():
         raise InputError(f"file not found: {source}")
     check_file_size(source, limits)
-    handler = handler_for_path(source, fmt)
+    handler = handler_for_path(source, fmt, config=config)
     report = enforce_protection_policy(
         source,
         command=command,
@@ -77,17 +78,52 @@ def _finalize_segment(
     src_lang: str,
     tgt_lang: str | None,
     limits: ResourceLimits | None,
+    config=None,
 ) -> Segment:
     seg.source_lang = src_lang
     seg.target_lang = tgt_lang
+    if config is not None:
+        patterns = config.compiled_protect_patterns()
+        if patterns and seg.text:
+            masked, protect = apply_extra_patterns(seg.text, seg.protect, patterns)
+            seg.text = masked
+            seg.protect = protect
+        for limit_key in ("max_chars", "max_lines", "max_bytes"):
+            val = getattr(config, limit_key, None)
+            if val is not None and limit_key not in seg.style:
+                seg.style[limit_key] = val
+
+    key_path = seg.loc.get("key") or seg.style.get("key")
     if seg.status == "pending":
-        reason = classify_skip_reason(seg.text, source_lang=src_lang, target_lang=tgt_lang)
-        if reason is not None:
+        if config is not None and not has_translatable_text(seg.text):
             seg.status = "skip"
-            seg.skip_reason = reason
+            seg.skip_reason = classify_skip_reason(
+                seg.text,
+                source_lang=src_lang,
+                target_lang=tgt_lang,
+                key=key_path,
+                config=config,
+            ) or "no_translatable_text"
+        else:
+            reason = classify_skip_reason(
+                seg.text,
+                source_lang=src_lang,
+                target_lang=tgt_lang,
+                key=key_path,
+                config=config,
+            )
+            if reason is not None:
+                seg.status = "skip"
+                seg.skip_reason = reason
     elif seg.skip_reason is None:
         seg.skip_reason = (
-            classify_skip_reason(seg.text, source_lang=src_lang, target_lang=tgt_lang)
+            classify_skip_reason(
+                seg.text,
+                source_lang=src_lang,
+                target_lang=tgt_lang,
+                key=key_path,
+                config=config,
+            )
             or "no_translatable_text"
         )
     return flag_oversized_segment(seg, limits)
@@ -112,10 +148,13 @@ def extract_file(
     limits: ResourceLimits | None = None,
     allow_edit_restricted: bool = False,
     allow_signed: bool = False,
+    config=None,
+    encoding: str | None = None,
 ) -> tuple[FormatHandler, list[Segment], dict]:
     source = Path(source)
     src_lang = normalize_lang(source_lang, allow_auto=True)
     tgt_lang = normalize_lang(target_lang, allow_auto=False) if target_lang is not None else None
+    effective_enc = encoding or (config.encoding if config is not None else None)
     handler, report = _prepare_handler_with_policy(
         source,
         fmt,
@@ -123,15 +162,16 @@ def extract_file(
         command="extract",
         allow_edit_restricted=allow_edit_restricted,
         allow_signed=allow_signed,
+        config=config,
     )
     digest = sha256_file(source)
-    segments = handler.extract(source)
+    segments = handler.extract_configured(source, encoding=effective_enc, config=config)
     check_segment_count(len(segments), limits)
     if sha256_file(source) != digest:
         raise SafetyError(f"source changed during extraction: {source}")
     legal_scanner = LegalContentScanner()
     for seg in segments:
-        _finalize_segment(seg, src_lang=src_lang, tgt_lang=tgt_lang, limits=limits)
+        _finalize_segment(seg, src_lang=src_lang, tgt_lang=tgt_lang, limits=limits, config=config)
         legal_scanner.feed(seg.text)
     legal_res = legal_scanner.result()
     legal_needed = bool(report.legal_notice_needed or legal_res.needed)
@@ -144,6 +184,12 @@ def extract_file(
         "source_language": src_lang,
         "legal_notice_needed": legal_needed,
     }
+    if effective_enc:
+        meta["encoding"] = effective_enc
+    if config is not None and getattr(config, "config_path", None) is not None:
+        meta["config_path"] = str(config.config_path)
+    if config is not None and getattr(config, "profile", None):
+        meta["profile"] = config.profile
     if legal_needed:
         meta["legal_notice"] = LEGAL_NOTICE_MESSAGE
     if report.detections:
@@ -163,6 +209,8 @@ def extract_to(
     limits: ResourceLimits | None = None,
     allow_edit_restricted: bool = False,
     allow_signed: bool = False,
+    config=None,
+    encoding: str | None = None,
 ) -> tuple[list[Segment], dict]:
     _, segments, meta = extract_file(
         source,
@@ -172,6 +220,8 @@ def extract_to(
         limits=limits,
         allow_edit_restricted=allow_edit_restricted,
         allow_signed=allow_signed,
+        config=config,
+        encoding=encoding,
     )
     write_segments(out_segments, segments, meta)
     return segments, meta
@@ -190,6 +240,8 @@ def stream_extract_to(
     allow_edit_restricted: bool = False,
     allow_signed: bool = False,
     collect: bool = True,
+    config=None,
+    encoding: str | None = None,
 ) -> tuple[list[Segment], dict]:
     """Stream extracted segments directly to ``out_segments`` with optional unit checkpoint/resume."""
     source = Path(source)
@@ -200,6 +252,7 @@ def stream_extract_to(
 
     src_lang = normalize_lang(source_lang, allow_auto=True)
     tgt_lang = normalize_lang(target_lang, allow_auto=False) if target_lang is not None else None
+    effective_enc = encoding or (config.encoding if config is not None else None)
     handler, report = _prepare_handler_with_policy(
         source,
         fmt,
@@ -207,6 +260,7 @@ def stream_extract_to(
         command="extract",
         allow_edit_restricted=allow_edit_restricted,
         allow_signed=allow_signed,
+        config=config,
     )
     digest = sha256_file(source)
 
@@ -248,11 +302,22 @@ def stream_extract_to(
 
         cur_unit: str | None = None
         cur_unit_segs: list[Segment] = []
-        for idx, raw_seg in enumerate(handler.iter_extract(source)):
+        raw_iter = (
+            handler.extract_configured(source, encoding=effective_enc, config=config)
+            if (effective_enc is not None or config is not None)
+            else handler.iter_extract(source)
+        )
+        for idx, raw_seg in enumerate(raw_iter):
             ukey = _segment_unit_key(raw_seg, idx)
             if resume and ukey in saved_units:
                 continue
-            seg = _finalize_segment(raw_seg, src_lang=src_lang, tgt_lang=tgt_lang, limits=limits)
+            seg = _finalize_segment(
+                raw_seg,
+                src_lang=src_lang,
+                tgt_lang=tgt_lang,
+                limits=limits,
+                config=config,
+            )
             if ckpt is not None:
                 if cur_unit is not None and ukey != cur_unit and cur_unit_segs:
                     ckpt.record_unit(cur_unit, cur_unit_segs)
@@ -278,6 +343,12 @@ def stream_extract_to(
         "source_sha256": digest,
         "source_language": src_lang,
     }
+    if effective_enc:
+        base_meta["encoding"] = effective_enc
+    if config is not None and getattr(config, "config_path", None) is not None:
+        base_meta["config_path"] = str(config.config_path)
+    if config is not None and getattr(config, "profile", None):
+        base_meta["profile"] = config.profile
     if tgt_lang is not None:
         base_meta["target_language"] = tgt_lang
     _, mp, full_meta = stream_write_segments(out_segments, _gen(), base_meta, limits=limits)
@@ -332,6 +403,8 @@ def apply_translations(
     segments = read_segments(segments_path)
     check_segment_count(len(segments), limits)
     meta = read_meta(segments_path)
+    if meta.get("encoding") and not options.encoding:
+        options = replace(options, encoding=str(meta["encoding"]))
     handler, prot_report = _prepare_handler_with_policy(
         source,
         meta.get("format"),

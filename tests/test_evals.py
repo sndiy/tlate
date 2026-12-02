@@ -1,4 +1,4 @@
-"""Ensure the evaluation suite has >= 33 cases and passes end-to-end."""
+"""Ensure the evaluation suite has >= 37 cases and passes end-to-end."""
 
 import importlib.util
 import sys
@@ -13,9 +13,9 @@ sys.modules[SPEC.name] = MOD
 SPEC.loader.exec_module(MOD)
 
 
-def test_eval_suite_has_at_least_33_cases_and_passes():
+def test_eval_suite_has_at_least_37_cases_and_passes():
     pytest.importorskip("pymupdf", reason="PDF and OCR eval cases require optional [pdf] extra")
     results = MOD.run_all()
-    assert len(results) >= 33
+    assert len(results) >= 37
     failed = [r for r in results if not r.passed]
     assert failed == [], failed

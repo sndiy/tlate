@@ -292,3 +292,159 @@ Queried PyPI JSON API and OSV (`https://api.osv.dev/v1/querybatch`) on `2026-11-
   docutils dependency in scripts/check_licenses.py; and verify sdist/wheel build, twine check,
   isolated wheel smoke test, and full test/eval/audit suites across Python 3.13.17 and 3.15.2.
   ```
+
+---
+
+## Phase P7 — Universal Linguistic Brain, Voice/Character Bible & Non-Latin Glossary Engine (2026-12-02)
+
+### 1. Voice Bible & Non-Latin Glossary Engine
+- Added `VoiceProfile`, `VoiceBible`, `parse_voice_bible()`, and `load_voice_bible()` in [src/tlate/glossary.py](../src/tlate/glossary.py), supporting separated `voice-bible.md` (default) and optional combined sections inside `glossary.md` (with `voice-bible.md` always taking precedence when both exist).
+- Updated `count_term()` in [src/tlate/glossary.py](../src/tlate/glossary.py) to automatically detect no-space scripts (CJK Han/Kana, Thai, Lao, Khmer, Myanmar, Tibetan) for accurate matching while preserving word boundaries on space-delimited scripts.
+- Upgraded `scan_candidates()` in [src/tlate/glossary.py](../src/tlate/glossary.py) across Japanese (Katakana/Kanji), Chinese (Han n-grams with sub-ngram pruning + CJK brackets), Korean (Hangul), Arabic, Cyrillic, Devanagari, Greek, Hebrew, and Thai/Lao/Khmer/Myanmar/Tibetan runs.
+- Wired `--voice-bible` (plus auto-detection beside `glossary.md` / in `<result>/voice-bible.md`) into `tlate batch` ([src/tlate/cli.py](../src/tlate/cli.py)), embedded Voice Bible sections into `render_stable_prefix()`, injected batch-relevant character profiles via `style.speaker` or batch text, and added speaker diversification to `select_pilot_segments()` ([src/tlate/memory.py](../src/tlate/memory.py)).
+- Fixed deterministic tie-breaking in `_collect_result_review_artifacts()` ([src/tlate/cli.py](../src/tlate/cli.py)) using `(p.stat().st_mtime_ns, p.stem)`.
+
+### 2. Universal Skill Upgrade, Version Bump (`0.1.1 -> 0.2.0`), & Tests
+- Created [skills/tlate/assets/voice-bible-template.md](../skills/tlate/assets/voice-bible-template.md) and [skills/tlate/references/voice-and-quality.md](../skills/tlate/references/voice-and-quality.md) (Adaptive 2-Pass Translation Protocol, rolling `work/context-summary.md`, and Non-Speaker Pilot Explanation checklist); expanded [skills/tlate/references/style-guides/default.md](../skills/tlate/references/style-guides/default.md) into a Universal Language Calibration Guide; updated [skills/tlate/assets/glossary-template.md](../skills/tlate/assets/glossary-template.md), [skills/tlate/SKILL.md](../skills/tlate/SKILL.md), [AGENTS.md](../AGENTS.md), [src/tlate/setup_ws.py](../src/tlate/setup_ws.py), and synced `src/tlate/kit_data/` byte-for-byte.
+- Bumped package version `0.1.1 -> 0.2.0` across `pyproject.toml`, `src/tlate/__init__.py`, `CITATION.cff`, `README.md`, and `CHANGELOG.md`, and added [tests/test_voice_and_nonlatin.py](../tests/test_voice_and_nonlatin.py).
+
+### 3. Verification (`.venv313` Python `3.13.17` & `.venv` Python `3.15.2`)
+- **`.venv313` (`3.13.17`):**
+  - `.\.venv313\Scripts\ruff.exe check src tests scripts evals` → `All checks passed!`
+  - `.\.venv313\Scripts\python.exe -m pytest -q -rs` → `176 passed in 47.39s` (`0` failed, `0` skipped)
+  - `.\.venv313\Scripts\python.exe evals/run_evals.py` → `33/33 passed in 2409.87 ms`
+  - `scripts/validate_skill.py --strict-tlate` (`OK`), `scripts/check_tool_language.py` (`143` files, `0` issues), `scripts/check_markdown_links.py` (`145` files, `0` broken links), `scripts/check_licenses.py` (`OK`)
+- **`.venv` (`3.15.2`):**
+  - `.\.venv\Scripts\ruff.exe check src tests scripts evals` → `All checks passed!`
+  - `.\.venv\Scripts\python.exe -m pytest -q -rs` → `176 passed in 45.56s` (`0` failed, `0` skipped)
+
+## Suggested commit (for the repository owner to run)
+- Changed files: `AGENTS.md`, `CHANGELOG.md`, `CITATION.cff`, `README.md`, `docs/PROGRESS.md`, `pyproject.toml`, `skills/tlate/SKILL.md`, `skills/tlate/assets/glossary-template.md`, `skills/tlate/assets/voice-bible-template.md`, `skills/tlate/references/style-guides/default.md`, `skills/tlate/references/voice-and-quality.md`, `src/tlate/__init__.py`, `src/tlate/cli.py`, `src/tlate/glossary.py`, `src/tlate/kit_data/**`, `src/tlate/memory.py`, `src/tlate/setup_ws.py`, `tests/test_voice_and_nonlatin.py`
+- Message:
+  ```text
+  feat(voice-bible,glossary): implement Phase P7 Voice Bible, non-Latin candidate scanning, and universal skill upgrade (v0.2.0)
+
+  Add VoiceProfile, VoiceBible, separated/combined Voice Bible loading, script-aware count_term(),
+  and multi-script scan_candidates() in src/tlate/glossary.py; wire --voice-bible, stable-prefix
+  locking, per-batch speaker injection, and speaker-diverse pilot sampling in memory.py and cli.py;
+  add voice-bible-template.md, voice-and-quality.md, universal default.md guide, updated SKILL.md
+  and AGENTS.md synced into kit_data/; bump version to 0.2.0; and verify 176/176 tests on
+  Python 3.13.17 and 3.15.2.
+  ```
+
+---
+
+## Phase P8 — Universal Foundation: Project/Multi-File Mode, Patch Sync & `tlate.toml` (2026-12-02)
+
+### 1. Project Config, Key Filtering, Multi-File Mode, & Patch Sync
+- Added [src/tlate/config.py](../src/tlate/config.py) (stdlib `tomllib`) with `TlateConfig`, `find_config()`, `load_config()`, built-in `PROFILE_PRESETS` (`rpgmaker`, `unity`, `renpy`, `web`, `mobile`, `docs`, `generic`), custom `[profiles.<name>]`, `include_keys` / `exclude_keys` / `include_files` / `exclude_files`, custom `protect_patterns`, `max_chars` / `max_lines` / `max_bytes`, `encoding`, and default `glossary` / `voice_bible` paths.
+- Added `apply_extra_patterns()` in [src/tlate/protect.py](../src/tlate/protect.py), `classify_key_skip_reason()` in [src/tlate/skip_rules.py](../src/tlate/skip_rules.py), key-aware filtering in [src/tlate/formats/jsonfmt.py](../src/tlate/formats/jsonfmt.py) and [src/tlate/formats/yamlfmt.py](../src/tlate/formats/yamlfmt.py), and `config` threading in [src/tlate/pipeline.py](../src/tlate/pipeline.py).
+- Added [src/tlate/project.py](../src/tlate/project.py) (`discover_project_files()`, `extract_project()`, `apply_project()`, `run_project_qa()`) and `make_project_result_dir()` + multi-file SHA-256 `verify_result_dir()` in [src/tlate/safety.py](../src/tlate/safety.py).
+- Added [src/tlate/sync.py](../src/tlate/sync.py) (`sync_segments()`, `write_sync_translations()`) supporting 2-way and 3-way (`--previous-source`) incremental seeding for single files and project directories.
+- Wired `--config`, `--profile`, directory support (`init`, `inspect`, `extract`, `apply`, `qa`), `extract --existing-target` / `--previous-source`, and `tlate sync` in [src/tlate/cli.py](../src/tlate/cli.py); added [tests/test_project_config_sync.py](../tests/test_project_config_sync.py).
+
+### 2. Verification (`.venv313` Python `3.13.17` & `.venv` Python `3.15.2`)
+- **`.venv313` (`3.13.17`):**
+  - `.\.venv313\Scripts\ruff.exe check src tests scripts evals` → `All checks passed!`
+  - `.\.venv313\Scripts\python.exe -m pytest -q -rs` → `180 passed in 52.63s` (`0` failed, `0` skipped)
+  - `.\.venv313\Scripts\python.exe evals/run_evals.py` → `33/33 passed in 2569.75 ms`
+  - `scripts/validate_skill.py --strict-tlate` (`OK`), `scripts/check_tool_language.py` (`147` files, `0` issues), `scripts/check_markdown_links.py` (`145` files, `0` broken links), `scripts/check_licenses.py` (`OK`)
+- **`.venv` (`3.15.2`):**
+  - `.\.venv\Scripts\ruff.exe check src tests scripts evals` → `All checks passed!`
+  - `.\.venv\Scripts\python.exe -m pytest -q -rs` → `180 passed in 50.96s` (`0` failed, `0` skipped)
+
+## Suggested commit (for the repository owner to run)
+- Changed files: `CHANGELOG.md`, `docs/PROGRESS.md`, `src/tlate/cli.py`, `src/tlate/config.py`, `src/tlate/formats/jsonfmt.py`, `src/tlate/formats/yamlfmt.py`, `src/tlate/pipeline.py`, `src/tlate/project.py`, `src/tlate/protect.py`, `src/tlate/safety.py`, `src/tlate/skip_rules.py`, `src/tlate/sync.py`, `tests/test_project_config_sync.py`
+- Message:
+  ```text
+  feat(config,project,sync): implement Phase P8 tlate.toml config, multi-file project mode, and incremental patch sync
+
+  Add stdlib tomllib project configuration and presets (src/tlate/config.py), key-aware skip
+  heuristics and JSON/YAML filtering, unified multi-file project discovery/extract/apply/QA/verify
+  (src/tlate/project.py, src/tlate/safety.py), 2-way/3-way patch sync (src/tlate/sync.py,
+  tlate sync, extract --existing-target), and comprehensive tests verified across Python 3.13.17
+  and 3.15.2 (180/180 passed).
+  ```
+
+---
+
+## Phase P9 — Universal App, Web & Game Formats, Tag Protection & Non-UTF-8 Encodings (2026-12-02)
+
+### 1. Game/Template Tag Protection & Non-UTF-8 Encodings
+- Extended [src/tlate/protect.py](../src/tlate/protect.py) with C#/Unity numeric format specifiers (`{0:N2}`), RPG Maker codes (`\C[n]`, `\N[n]`, `\V[n]`, `\I[n]`, `\.`, `\|`, `\!`), BBCode / Ren'Py / Unity Rich Text (`[b]`, `[player]`, `<color=...>`, `<sprite=0>`, `{w=0.5}`, `{nw}`), web template tags (`{% ... %}`), literal script escapes (`\n`, `\r`, `\t`), `MaskOptions`, and `WEB_OPTIONS` / `GAME_OPTIONS` presets.
+- Extended [src/tlate/formats/base.py](../src/tlate/formats/base.py), [src/tlate/formats/textdoc.py](../src/tlate/formats/textdoc.py), [src/tlate/pipeline.py](../src/tlate/pipeline.py), [src/tlate/project.py](../src/tlate/project.py), and `--encoding` in [src/tlate/cli.py](../src/tlate/cli.py) to support non-UTF-8 encodings (`shift_jis`/`cp932`, `utf-16-le`, `utf-16-be`, `euc_kr`, `gb18030`, `cp1252`) with round-trip safety and explicit `ValidationError` reporting when target characters cannot be encoded.
+
+### 2. Stdlib-Only Universal Format Handlers
+- [src/tlate/formats/csvfmt.py](../src/tlate/formats/csvfmt.py): `CsvHandler` (`.csv`) and `TsvHandler` (`.tsv`) with key, source, target, speaker, context, and `max_chars` column detection.
+- [src/tlate/formats/inifmt.py](../src/tlate/formats/inifmt.py): `PropertiesHandler` (`.properties` with `\uXXXX` escapes), `IniHandler` (`inifile`, `.ini`/`.cfg`), and `TomlHandler` (`.toml`).
+- [src/tlate/formats/applefmt.py](../src/tlate/formats/applefmt.py): `AppleStringsHandler` (`.strings`) and `AppleXcstringsHandler` (`.xcstrings` with plural variations).
+- [src/tlate/formats/xliff.py](../src/tlate/formats/xliff.py): `XliffHandler` (`.xliff`/`.xlf` 1.2 & 2.0) and `ResxHandler` (`.resx`).
+- [src/tlate/formats/markdown.py](../src/tlate/formats/markdown.py) & [src/tlate/formats/webfmt.py](../src/tlate/formats/webfmt.py): opt-in `.md` frontmatter translation, `MdxHandler` (`.mdx`), `JsoncHandler` (`.jsonc`/`.json5`), and `JsTsLocaleHandler` (`.js`/`.ts`/`.mjs`/`.cjs`).
+- [src/tlate/formats/gamefmt.py](../src/tlate/formats/gamefmt.py): `AssSubtitleHandler` (`.ass`/`.ssa`), `RenpyHandler` (`.rpy`), `RpgMakerJsonHandler` (RPG Maker MV/MZ JSON dialogue event codes `401`/`102`/`405`), `LuaLocaleHandler` (`.lua`), `YarnInkHandler` (`.yarn`/`.ink`), and `DeclarativeScriptHandler` (`custom-script` driven by regex rules in `tlate.toml`).
+- Registered all handlers in [src/tlate/formats/__init__.py](../src/tlate/formats/__init__.py) and added [tests/test_formats_p9.py](../tests/test_formats_p9.py).
+
+### 3. Verification (`.venv313` Python `3.13.17` & `.venv` Python `3.15.2`)
+- **`.venv313` (`3.13.17`):**
+  - `.\.venv313\Scripts\ruff.exe check src tests scripts evals` → `All checks passed!`
+  - `.\.venv313\Scripts\python.exe -m pytest -q -rs` → `188 passed in 55.70s` (`0` failed, `0` skipped)
+  - `.\.venv313\Scripts\python.exe evals/run_evals.py` → `33/33 passed in 2596.57 ms`
+  - `scripts/validate_skill.py --strict-tlate` (`OK`), `scripts/check_tool_language.py` (`154` files, `0` issues), `scripts/check_markdown_links.py` (`145` files, `0` broken links), `scripts/check_licenses.py` (`OK`)
+- **`.venv` (`3.15.2`):**
+  - `.\.venv\Scripts\ruff.exe check src tests scripts evals` → `All checks passed!`
+  - `.\.venv\Scripts\python.exe -m pytest -q -rs` → `188 passed in 53.51s` (`0` failed, `0` skipped)
+
+## Suggested commit (for the repository owner to run)
+- Changed files: `CHANGELOG.md`, `docs/PROGRESS.md`, `src/tlate/cli.py`, `src/tlate/formats/__init__.py`, `src/tlate/formats/applefmt.py`, `src/tlate/formats/base.py`, `src/tlate/formats/csvfmt.py`, `src/tlate/formats/gamefmt.py`, `src/tlate/formats/inifmt.py`, `src/tlate/formats/markdown.py`, `src/tlate/formats/textdoc.py`, `src/tlate/formats/webfmt.py`, `src/tlate/formats/xliff.py`, `src/tlate/pipeline.py`, `src/tlate/project.py`, `src/tlate/protect.py`, `tests/test_formats_p9.py`
+- Message:
+  ```text
+  feat(formats,protect,encoding): implement Phase P9 universal app/web/game handlers, game tag protection, and non-UTF-8 encodings
+
+  Extend protect.py with RPG Maker, BBCode/Unity/Ren'Py, web template, C#/Unity, and script
+  escape masking; add safe --encoding / tlate.toml non-UTF-8 round-trip support (Shift_JIS,
+  UTF-16, EUC-KR, GB18030, CP1252); implement stdlib-only handlers for CSV/TSV, Properties/.ini/.toml,
+  Apple .strings/.xcstrings, XLIFF/RESX, MDX/JSONC/JS-TS locales, ASS/SSA, Ren'Py, RPG Maker
+  MV/MZ JSON, Lua, Yarn/Ink, and declarative script regex rules; and verify 188/188 tests across
+  Python 3.13.17 and 3.15.2.
+  ```
+
+---
+
+## Phase P10 — Smart QA, Plugin Registry & Full Documentation Overhaul (2026-12-02)
+
+### 1. Smart QA & Format Plugin Registry
+- Extended [src/tlate/qa.py](../src/tlate/qa.py), [src/tlate/project.py](../src/tlate/project.py), and [src/tlate/cli.py](../src/tlate/cli.py) with:
+  - Per-segment and `tlate.toml` `max_chars` / `max_lines` / `max_bytes` constraint validation (`check_segment_constraints()`, encoding-aware byte length & encodability checks).
+  - Light Voice/Register consistency heuristics (`check_voice_consistency()` via `--voice-bible` / auto-detected `voice-bible.md` / combined `glossary.md`), plus `### <Character Name>` card parsing in `parse_voice_bible()` ([src/tlate/glossary.py](../src/tlate/glossary.py)).
+  - Cross-language CLDR & Gettext plural category validation (`check_plural_categories()`) across PO (`nplurals`), Flutter ARB (`{..., plural, ...}`), Android XML (`<plurals>`), and Apple `.xcstrings` (`variations.plural`).
+  - Cross-file Smart QA in `run_project_qa()` uniting per-file QA with cross-file duplicates, segment constraints, and Voice Bible checks.
+- Extended [src/tlate/formats/__init__.py](../src/tlate/formats/__init__.py) with third-party plugin discovery via `importlib.metadata.entry_points(group="tlate.formats")`, `reset_handler_cache()`, fault isolation (`RuntimeWarning`), and built-in handler precedence.
+
+### 2. Documentation Overhaul, Tests & Expanded Evals
+- Overhauled [README.md](../README.md) with the Universal Translation Engine overview, complete 30+ format matrix, single-file / project / patch sync / Voice Bible / Adaptive 2-Pass / `tlate.toml` guides, copy-paste AI Agent prompt recipes for non-technical users, and updated Honest Limitations.
+- Created [docs/voice-and-quality.md](../docs/voice-and-quality.md), [docs/project-mode.md](../docs/project-mode.md), [docs/formats/games.md](../docs/formats/games.md), and [docs/formats/web-and-config.md](../docs/formats/web-and-config.md); updated [docs/getting-started.md](../docs/getting-started.md), [docs/architecture.md](../docs/architecture.md), [docs/qa.md](../docs/qa.md), [docs/evals.md](../docs/evals.md), [CHANGELOG.md](../CHANGELOG.md), and [skills/tlate/SKILL.md](../skills/tlate/SKILL.md) (synced byte-for-byte to [src/tlate/kit_data/skills/tlate/SKILL.md](../src/tlate/kit_data/skills/tlate/SKILL.md)).
+- Added [tests/test_smart_qa_and_plugins.py](../tests/test_smart_qa_and_plugins.py), expanded [evals/run_evals.py](../evals/run_evals.py) from `33` to `37` deterministic cases (`34`–`37` covering P7–P10), and updated [tests/test_evals.py](../tests/test_evals.py) (`>= 37`).
+
+### 3. Verification (`.venv313` Python `3.13.17` & `.venv` Python `3.15.2`)
+- **`.venv313` (`3.13.17`):**
+  - `.\.venv313\Scripts\ruff.exe check src tests scripts evals` → `All checks passed!`
+  - `.\.venv313\Scripts\python.exe -m pytest -q -rs` → `194 passed in 59.76s` (`0` failed, `0` skipped)
+  - `.\.venv313\Scripts\python.exe evals/run_evals.py` → `37/37 passed in 3417.47 ms`
+  - `scripts/validate_skill.py --strict-tlate` (`OK`), `scripts/check_tool_language.py` (`159` files, `0` issues), `scripts/check_markdown_links.py` (`149` files, `0` broken links), `scripts/check_licenses.py` (`OK`), `tlate lang check` (`24` packs `OK`, `status=draft`), `pip check` (`No broken requirements found.`)
+- **`.venv` (`3.15.2`):**
+  - `.\.venv\Scripts\ruff.exe check src tests scripts evals` → `All checks passed!`
+  - `.\.venv\Scripts\python.exe -m pytest -q -rs` → `194 passed in 56.87s` (`0` failed, `0` skipped)
+  - `.\.venv\Scripts\python.exe evals/run_evals.py` → `37/37 passed in 2936.79 ms`
+  - `scripts/validate_skill.py --strict-tlate` (`OK`), `scripts/check_tool_language.py` (`159` files, `0` issues), `scripts/check_markdown_links.py` (`149` files, `0` broken links), `scripts/check_licenses.py` (`OK`), `tlate lang check` (`24` packs `OK`, `status=draft`), `pip check` (`No broken requirements found.`)
+
+## Suggested commit (for the repository owner to run)
+- Changed files: `CHANGELOG.md`, `README.md`, `docs/PROGRESS.md`, `docs/architecture.md`, `docs/evals.md`, `docs/formats/games.md`, `docs/formats/web-and-config.md`, `docs/getting-started.md`, `docs/project-mode.md`, `docs/qa.md`, `docs/voice-and-quality.md`, `evals/run_evals.py`, `skills/tlate/SKILL.md`, `src/tlate/cli.py`, `src/tlate/formats/__init__.py`, `src/tlate/glossary.py`, `src/tlate/kit_data/skills/tlate/SKILL.md`, `src/tlate/project.py`, `src/tlate/qa.py`, `tests/test_evals.py`, `tests/test_smart_qa_and_plugins.py`
+- Message:
+  ```text
+  feat(qa,plugins,docs): implement Phase P10 Smart QA, format plugin registry, 37-case evals, and full documentation overhaul (v0.2.0)
+
+  Add max_chars/max_lines/max_bytes validation, light Voice Bible avoid-term QA (--voice-bible
+  plus ### Character card parsing), cross-language CLDR/Gettext plural validation (PO/ARB/Android
+  XML/XCStrings), cross-file project Smart QA, importlib.metadata tlate.formats plugin discovery,
+  expanded tests and 37-case eval suite, complete README.md and docs/ overhaul, and dual-Python
+  verification (194/194 passed on Python 3.13.17 and 3.15.2).
+  ```

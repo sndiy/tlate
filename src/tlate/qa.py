@@ -15,9 +15,10 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from tlate.checkpoint import SegmentStateLog
+from tlate.config import TlateConfig
 from tlate.errors import InputError, UsageError
 from tlate.formats import handler_for_path
-from tlate.glossary import Glossary, count_term, parse_glossary
+from tlate.glossary import Glossary, VoiceBible, count_term, load_voice_bible, parse_glossary
 from tlate.languages import (
     LANGUAGE_PROFILES,
     LanguageProfile,
@@ -376,6 +377,488 @@ def check_duplicate_consistency(segments: Iterable[Segment], translations: dict[
     return warnings
 
 
+def _positive_int(val: object) -> int | None:
+    if isinstance(val, bool) or val is None:
+        return None
+    try:
+        n = int(val)
+    except (TypeError, ValueError):
+        return None
+    return n if n > 0 else None
+
+
+def check_segment_constraints(
+    segments: Iterable[Segment],
+    translations: dict[str, str],
+    *,
+    config: TlateConfig | None = None,
+    encoding: str | None = None,
+) -> tuple[list[str], int]:
+    """Validate per-segment and config ``max_chars`` / ``max_lines`` / ``max_bytes`` bounds."""
+    warnings: list[str] = []
+    checked = 0
+    cfg_chars = _positive_int(config.max_chars) if config is not None else None
+    cfg_lines = _positive_int(config.max_lines) if config is not None else None
+    cfg_bytes = _positive_int(config.max_bytes) if config is not None else None
+    enc = encoding or (config.encoding if config is not None else None) or "utf-8"
+
+    for seg in segments:
+        if seg.status != "pending":
+            continue
+        tr = translations.get(seg.id)
+        if tr is None or not tr.strip():
+            continue
+        style = seg.style or {}
+        max_chars = _positive_int(style.get("max_chars")) or cfg_chars
+        max_lines = _positive_int(style.get("max_lines")) or cfg_lines
+        max_bytes = _positive_int(style.get("max_bytes")) or cfg_bytes
+        if not (max_chars or max_lines or max_bytes):
+            continue
+
+        checked += 1
+        plain = strip_tokens(restore(tr, seg.protect))
+        if max_chars is not None and len(plain) > max_chars:
+            warnings.append(f"Segment {seg.id} exceeds max_chars ({len(plain)} > {max_chars}).")
+        if max_lines is not None:
+            line_count = len(plain.split("\n")) if plain else 0
+            if line_count > max_lines:
+                warnings.append(f"Segment {seg.id} exceeds max_lines ({line_count} > {max_lines}).")
+        if max_bytes is not None:
+            try:
+                byte_len = len(plain.encode(enc))
+            except UnicodeEncodeError:
+                warnings.append(f"Segment {seg.id} contains characters not encodable in {enc}.")
+                byte_len = len(plain.encode(enc, errors="replace"))
+            if byte_len > max_bytes:
+                warnings.append(f"Segment {seg.id} exceeds max_bytes ({byte_len} > {max_bytes}, encoding={enc}).")
+
+    return warnings, checked
+
+
+_META_AVOID_WORDS = frozenset(
+    {
+        "none",
+        "n/a",
+        "nothing",
+        "slang",
+        "jargon",
+        "contractions",
+        "casual",
+        "formal",
+        "informal",
+        "archaic",
+        "pronouns",
+        "honorifics",
+        "politeness",
+        "tone",
+        "register",
+        "idioms",
+        "fillers",
+        "hedging",
+        "exclamations",
+        "abbreviations",
+        "anglicisms",
+        "calques",
+        "profanity",
+        "swearing",
+        "curse words",
+        "swear words",
+        "passive voice",
+        "active voice",
+        "long sentences",
+        "short sentences",
+        "literal translation",
+        "literal wording",
+        "machine translation",
+        "gendered pronouns",
+        "first person",
+        "second person",
+        "third person",
+        "casual speech",
+        "formal speech",
+        "modern slang",
+        "corporate slang",
+        "casual slang",
+        "internet slang",
+        "english loanwords",
+        "foreign loanwords",
+        "honorific suffixes",
+        "polite endings",
+        "exclamation marks",
+        "question marks",
+    }
+)
+_QUOTED_AVOID_RE = re.compile(r'[`"\'「『]([^`"\'「『]{1,40})[`"\'」』]')
+_PROSE_AVOID_PREFIXES = ("never ", "avoid ", "do not ", "don't ", "no ", "keep ", "use ", "prefer ")
+
+
+def _extract_avoid_terms(raw: str) -> list[str]:
+    text = (raw or "").strip()
+    if not text:
+        return []
+    quoted = [m.strip() for m in _QUOTED_AVOID_RE.findall(text) if m.strip()]
+    if quoted:
+        return list(dict.fromkeys(quoted))
+    out: list[str] = []
+    for part in re.split(r"[,;/、]+", text):
+        cand = part.strip(" \t\r\n.-")
+        if not cand or len(cand) > 24 or len(cand.split()) > 3:
+            continue
+        low = cand.lower()
+        if low in _META_AVOID_WORDS or low.startswith(_PROSE_AVOID_PREFIXES):
+            continue
+        out.append(cand)
+    return list(dict.fromkeys(out))
+
+
+def check_voice_consistency(
+    segments: Iterable[Segment],
+    translations: dict[str, str],
+    voice_bible: VoiceBible,
+) -> tuple[list[str], int]:
+    """Run light voice/register consistency checks using VoiceBible avoided terms."""
+    if voice_bible.is_empty:
+        return [], 0
+
+    global_avoids: list[str] = []
+    for key, val in voice_bible.style_register.items():
+        if "avoid" in key.lower() or "forbidden" in key.lower():
+            global_avoids.extend(_extract_avoid_terms(val))
+    global_avoids = list(dict.fromkeys(global_avoids))
+
+    speaker_map: dict[str, tuple[str, list[str]]] = {}
+    for prof in voice_bible.characters:
+        avoids = _extract_avoid_terms(prof.avoid)
+        if not avoids:
+            continue
+        speaker_map[prof.name.strip().lower()] = (prof.name, avoids)
+        for alias in prof.aliases:
+            if alias.strip():
+                speaker_map[alias.strip().lower()] = (prof.name, avoids)
+
+    if not global_avoids and not speaker_map:
+        return [], 0
+
+    warnings: list[str] = []
+    speaker_checked = 0
+    global_checked = 0
+
+    for seg in segments:
+        if seg.status != "pending":
+            continue
+        tr = translations.get(seg.id)
+        if tr is None or not tr.strip():
+            continue
+        plain = strip_tokens(restore(tr, seg.protect))
+
+        if global_avoids:
+            global_checked += 1
+            for term in global_avoids:
+                if count_term(term, plain) > 0:
+                    warnings.append(
+                        f'Voice/register warning ({seg.id}): avoided term "{term}" found in translation.'
+                    )
+
+        speaker = str((seg.style or {}).get("speaker") or "").strip()
+        if speaker:
+            hit = speaker_map.get(speaker.lower())
+            if hit is not None:
+                speaker_checked += 1
+                _, sp_avoids = hit
+                for term in sp_avoids:
+                    if count_term(term, plain) > 0:
+                        warnings.append(
+                            f'Voice/register warning ({seg.id}, speaker="{speaker}"): '
+                            f'avoided term "{term}" found in translation.'
+                        )
+
+    return warnings, max(speaker_checked, global_checked)
+
+
+_CLDR_PLURAL_ORDER = ("zero", "one", "two", "few", "many", "other")
+_CLDR_PLURAL_CATEGORIES: dict[str, tuple[str, ...]] = {
+    **{
+        code: ("other",)
+        for code in ("ja", "zh", "ko", "vi", "th", "id", "ms", "lo", "km", "my", "bo", "tr", "fa")
+    },
+    **{
+        code: ("one", "other")
+        for code in (
+            "en",
+            "de",
+            "es",
+            "fr",
+            "it",
+            "pt",
+            "nl",
+            "sv",
+            "da",
+            "nb",
+            "nn",
+            "no",
+            "fi",
+            "el",
+            "hu",
+            "hi",
+            "bn",
+            "ta",
+            "te",
+            "ur",
+            "he",
+            "bg",
+            "et",
+            "ca",
+            "eu",
+            "gl",
+            "sw",
+            "tl",
+            "fil",
+        )
+    },
+    **{
+        code: ("one", "few", "many", "other")
+        for code in ("ru", "uk", "be", "hr", "sr", "bs", "pl", "cs", "sk")
+    },
+    "ar": ("zero", "one", "two", "few", "many", "other"),
+}
+_ICU_PLURAL_START_RE = re.compile(r"\{\s*[\w.-]+\s*,\s*plural\s*,")
+
+
+def expected_plural_categories(target_lang: str) -> tuple[str, ...]:
+    """Return expected CLDR plural category names for ``target_lang``."""
+    norm = normalize_lang(target_lang, allow_auto=False)
+    base = norm.split("-")[0]
+    if base in _CLDR_PLURAL_CATEGORIES:
+        return _CLDR_PLURAL_CATEGORIES[base]
+    prof = profile_for(norm)
+    m = re.search(r"nplurals\s*=\s*(\d+)", prof.plural_forms or "")
+    if m and int(m.group(1)) == 1:
+        return ("other",)
+    return ("one", "other")
+
+
+def expected_po_nplurals(target_lang: str) -> int:
+    """Return expected Gettext PO ``nplurals`` integer for ``target_lang``."""
+    norm = normalize_lang(target_lang, allow_auto=False)
+    prof = profile_for(norm)
+    m = re.search(r"nplurals\s*=\s*(\d+)", prof.plural_forms or "")
+    if m:
+        return int(m.group(1))
+    return len(expected_plural_categories(norm))
+
+
+def _find_matching_brace(text: str, open_idx: int) -> int:
+    depth = 0
+    i = open_idx
+    n = len(text)
+    while i < n:
+        ch = text[i]
+        if ch == "'":
+            # ICU apostrophe escaping when followed by '{' or '}'
+            if i + 1 < n and text[i + 1] in ("{", "}"):
+                i += 2
+                continue
+        elif ch == "{":
+            depth += 1
+        elif ch == "}":
+            depth -= 1
+            if depth == 0:
+                return i
+        i += 1
+    return -1
+
+
+def _extract_icu_plural_categories(text: str) -> list[set[str]]:
+    groups: list[set[str]] = []
+    for m in _ICU_PLURAL_START_RE.finditer(text):
+        end_idx = _find_matching_brace(text, m.start())
+        if end_idx == -1:
+            continue
+        inner = text[m.end() : end_idx]
+        cats: set[str] = set()
+        i = 0
+        n = len(inner)
+        while i < n:
+            if inner[i].isspace():
+                i += 1
+                continue
+            if inner[i : i + 7] == "offset:":
+                i += 7
+                while i < n and (inner[i].isdigit() or inner[i].isspace()):
+                    i += 1
+                continue
+            brace_pos = inner.find("{", i)
+            if brace_pos == -1:
+                break
+            sel = inner[i:brace_pos].strip()
+            if sel in _CLDR_PLURAL_ORDER:
+                cats.add(sel)
+            close_pos = _find_matching_brace(inner, brace_pos)
+            if close_pos == -1:
+                break
+            i = close_pos + 1
+        if cats:
+            groups.append(cats)
+    return groups
+
+
+def _sort_plural_cats(cats: Iterable[str]) -> list[str]:
+    order = {c: idx for idx, c in enumerate(_CLDR_PLURAL_ORDER)}
+    return sorted(set(cats), key=lambda c: (order.get(c, 99), c))
+
+
+def check_plural_categories(
+    target: Path,
+    fmt_name: str,
+    target_lang: str,
+    *,
+    encoding: str | None = None,
+) -> tuple[list[str], list[str]]:
+    """Validate CLDR/Gettext plural categories for PO, ARB, Android XML, and Apple XCStrings."""
+    import xml.etree.ElementTree as ET
+
+    from tlate.formats.textdoc import read_text_doc
+
+    warnings: list[str] = []
+    notes: list[str] = []
+    checked = 0
+    tgt_norm = normalize_lang(target_lang, allow_auto=False)
+    expected_cats = expected_plural_categories(tgt_norm)
+
+    if fmt_name == "po":
+        from tlate.formats.po import _parse_po
+
+        expected_n = expected_po_nplurals(tgt_norm)
+        doc = read_text_doc(target, encoding=encoding)
+        for idx, entry in enumerate(_parse_po(doc.text), start=1):
+            mid = entry.fields.get("msgid")
+            if mid is None or (mid.value == "" and "msgctxt" not in entry.fields):
+                continue
+            plural_fields = {
+                int(kw[7:-1]): field.value
+                for kw, field in entry.fields.items()
+                if kw.startswith("msgstr[") and kw[7:-1].isdigit()
+            }
+            if not plural_fields and "msgid_plural" not in entry.fields:
+                continue
+            checked += 1
+            indices = sorted(plural_fields)
+            if len(indices) != expected_n or indices != list(range(expected_n)):
+                warnings.append(
+                    f"Plural validation (PO, {tgt_norm}): entry #{idx} ({mid.value[:40]!r}) "
+                    f"has msgstr indices {indices}, expected {expected_n} form(s) [0..{expected_n - 1}]."
+                )
+            empty_slots = [f"msgstr[{i}]" for i in indices if not plural_fields[i].strip()]
+            if empty_slots:
+                warnings.append(
+                    f"Plural validation (PO, {tgt_norm}): entry #{idx} has empty plural slot(s): "
+                    f"{', '.join(empty_slots)}."
+                )
+
+    elif fmt_name == "arb":
+        doc = read_text_doc(target, encoding=encoding)
+        try:
+            data = json.loads(doc.text)
+        except json.JSONDecodeError:
+            return warnings, notes
+        if isinstance(data, dict):
+            for key, val in data.items():
+                if str(key).startswith("@") or not isinstance(val, str) or ", plural," not in val:
+                    continue
+                for group_cats in _extract_icu_plural_categories(val):
+                    checked += 1
+                    missing = [c for c in expected_cats if c not in group_cats]
+                    if missing:
+                        warnings.append(
+                            f'Plural validation (ARB, {tgt_norm}): key "{key}" missing CLDR plural '
+                            f"categories: {', '.join(missing)} (found {_sort_plural_cats(group_cats)})."
+                        )
+
+    elif fmt_name == "android-xml":
+        doc = read_text_doc(target, encoding=encoding)
+        try:
+            root = ET.fromstring(doc.text)
+        except ET.ParseError:
+            return warnings, notes
+        for elem in root.findall(".//plurals"):
+            if elem.attrib.get("translatable", "true").lower() == "false":
+                continue
+            checked += 1
+            name = elem.attrib.get("name", "(unnamed)")
+            items = elem.findall("item")
+            present = {
+                it.attrib.get("quantity", "").strip()
+                for it in items
+                if it.attrib.get("quantity", "").strip()
+            }
+            missing = [c for c in expected_cats if c not in present]
+            if missing:
+                warnings.append(
+                    f'Plural validation (Android XML, {tgt_norm}): <plurals name="{name}"> missing CLDR '
+                    f"categories: {', '.join(missing)} (found {_sort_plural_cats(present)})."
+                )
+            empty_items = [
+                it.attrib.get("quantity", "?")
+                for it in items
+                if not "".join(it.itertext()).strip()
+            ]
+            if empty_items:
+                warnings.append(
+                    f'Plural validation (Android XML, {tgt_norm}): <plurals name="{name}"> has empty '
+                    f"item(s) for quantity: {', '.join(empty_items)}."
+                )
+
+    elif fmt_name == "apple-xcstrings":
+        doc = read_text_doc(target, encoding=encoding)
+        try:
+            data = json.loads(doc.text)
+        except json.JSONDecodeError:
+            return warnings, notes
+        strings = data.get("strings")
+        if isinstance(strings, dict):
+            tgt_base = tgt_norm.split("-")[0]
+            for key, entry in strings.items():
+                if not isinstance(entry, dict) or entry.get("shouldTranslate") is False:
+                    continue
+                locs = entry.get("localizations")
+                if not isinstance(locs, dict):
+                    continue
+                tgt_loc = locs.get(tgt_norm)
+                if tgt_loc is None:
+                    for lk, lv in locs.items():
+                        if lk.lower() == tgt_norm.lower() or lk.split("-")[0].lower() == tgt_base:
+                            tgt_loc = lv
+                            break
+                if not isinstance(tgt_loc, dict):
+                    continue
+                plural_map = (tgt_loc.get("variations") or {}).get("plural")
+                if not isinstance(plural_map, dict):
+                    continue
+                checked += 1
+                present = set(plural_map.keys())
+                missing = [c for c in expected_cats if c not in present]
+                if missing:
+                    warnings.append(
+                        f'Plural validation (XCStrings, {tgt_norm}): key "{key}" missing CLDR plural '
+                        f"categories: {', '.join(missing)} (found {_sort_plural_cats(present)})."
+                    )
+                empty_cats = [
+                    str(cat)
+                    for cat, cobj in plural_map.items()
+                    if not isinstance(cobj, dict)
+                    or not str((cobj.get("stringUnit") or {}).get("value") or "").strip()
+                ]
+                if empty_cats:
+                    warnings.append(
+                        f'Plural validation (XCStrings, {tgt_norm}): key "{key}" has empty stringUnit '
+                        f"for plural categories: {', '.join(_sort_plural_cats(empty_cats))}."
+                    )
+
+    if checked > 0 and not warnings:
+        notes.append(f"Plural categories validated ({checked} plural group(s) for {tgt_norm}).")
+    return warnings, notes
+
+
 def run_qa(
     source: Path,
     target: Path,
@@ -386,6 +869,10 @@ def run_qa(
     target_lang: str,
     segments_path: Path | None = None,
     translations_path: Path | None = None,
+    voice_bible: Path | VoiceBible | None = None,
+    config: TlateConfig | None = None,
+    encoding: str | None = None,
+    result_dir: Path | None = None,
 ) -> QAResult:
     src_lang = normalize_lang(source_lang, allow_auto=True)
     tgt_lang = normalize_lang(target_lang, allow_auto=False)
@@ -393,8 +880,9 @@ def run_qa(
     pack_status, unchecked_rules, _ = pack_qa_status(tgt_lang)
 
     source, target = Path(source), Path(target)
-    handler = handler_for_path(source, fmt)
+    handler = handler_for_path(source, fmt, config=config)
     handler.ensure_available()
+    eff_enc = encoding or (config.encoding if config is not None else None)
     res = QAResult(
         source_lang=src_lang,
         target_lang=tgt_lang,
@@ -583,14 +1071,43 @@ def run_qa(
     res.warnings += w
     res.notes += n
 
+    pl_w, pl_n = check_plural_categories(target, handler.name, tgt_lang, encoding=eff_enc)
+    res.warnings.extend(pl_w)
+    res.notes.extend(pl_n)
+
     if segments_path is not None and translations_path is not None:
         sp_path, tr_path = Path(segments_path), Path(translations_path)
         if sp_path.is_file() and tr_path.exists():
+            segs = list(iter_segments(sp_path))
             trs = read_translations(tr_path)
-            dup_warnings = check_duplicate_consistency(iter_segments(sp_path), trs)
+            dup_warnings = check_duplicate_consistency(segs, trs)
             res.warnings.extend(dup_warnings)
             if not dup_warnings:
                 res.notes.append("Duplicate source segments have consistent translations.")
+
+            c_warnings, c_checked = check_segment_constraints(
+                segs, trs, config=config, encoding=eff_enc
+            )
+            res.warnings.extend(c_warnings)
+            if c_checked > 0 and not c_warnings:
+                res.notes.append(f"Segment constraints passed ({c_checked} constrained segment(s) checked).")
+
+            vb_obj: VoiceBible | None = None
+            if isinstance(voice_bible, VoiceBible):
+                vb_obj = voice_bible
+            elif voice_bible is not None or glossary is not None or result_dir is not None:
+                vb_obj = load_voice_bible(
+                    Path(voice_bible) if voice_bible is not None else None,
+                    glossary_path=Path(glossary) if glossary is not None else None,
+                    result_dir=Path(result_dir) if result_dir is not None else None,
+                )
+            if vb_obj is not None and not vb_obj.is_empty:
+                v_warnings, v_checked = check_voice_consistency(segs, trs, vb_obj)
+                res.warnings.extend(v_warnings)
+                if v_checked > 0 and not v_warnings:
+                    res.notes.append(
+                        f"Voice/register consistency check passed ({v_checked} segment(s) checked)."
+                    )
 
     if hunspell_chunks is not None:
         sp, sp_note = spellcheck("\n".join(hunspell_chunks), tgt_prof.hunspell_dict)

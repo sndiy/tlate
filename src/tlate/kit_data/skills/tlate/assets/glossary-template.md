@@ -21,3 +21,12 @@
 
 ## Do not translate
 - <product names, intentionally kept source terms>
+
+<!--
+Optional single-file combined Voice Bible mode:
+For small single-file projects, you may append `## Style & Register`, `## Characters / Voices`,
+and `## Linguistic Brief` (from `skills/tlate/assets/voice-bible-template.md`) directly below.
+For larger or multi-character projects, keep a separate `voice-bible.md` next to `glossary.md`;
+when both exist, `voice-bible.md` always takes precedence.
+-->
+

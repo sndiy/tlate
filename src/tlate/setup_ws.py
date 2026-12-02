@@ -23,8 +23,10 @@ KIT_FILES: tuple[tuple[str, str], ...] = (
     ("dot_github/copilot-instructions.md", ".github/copilot-instructions.md"),
     ("skills/tlate/SKILL.md", "skills/tlate/SKILL.md"),
     ("skills/tlate/assets/glossary-template.md", "skills/tlate/assets/glossary-template.md"),
+    ("skills/tlate/assets/voice-bible-template.md", "skills/tlate/assets/voice-bible-template.md"),
     ("skills/tlate/references/layout-by-format.md", "skills/tlate/references/layout-by-format.md"),
     ("skills/tlate/references/qa-checklist.md", "skills/tlate/references/qa-checklist.md"),
+    ("skills/tlate/references/voice-and-quality.md", "skills/tlate/references/voice-and-quality.md"),
     (
         "skills/tlate/references/style-guides/default.md",
         "skills/tlate/references/style-guides/default.md",

@@ -11,12 +11,19 @@ import logging
 from dataclasses import dataclass
 from pathlib import Path
 
-from tlate.errors import InputError, ValidationError
+from tlate.errors import InputError, UsageError, ValidationError
 from tlate.formats.base import ApplyOptions, FormatHandler, RenderReport
 from tlate.protect import restore
 from tlate.segments import Segment
 
 log = logging.getLogger("tlate")
+
+
+def _lookup_encoding(encoding: str) -> str:
+    try:
+        return codecs.lookup(encoding).name
+    except LookupError as exc:
+        raise UsageError(f"unsupported text encoding: {encoding!r}") from exc
 
 
 @dataclass
@@ -27,33 +34,66 @@ class TextDoc:
     newline: str
 
 
-def read_text_doc(path: Path) -> TextDoc:
+def read_text_doc(path: Path, encoding: str | None = None) -> TextDoc:
     raw = Path(path).read_bytes()
-    for bom, enc in (
-        (codecs.BOM_UTF8, "utf-8"),
-        (codecs.BOM_UTF16_LE, "utf-16-le"),
-        (codecs.BOM_UTF16_BE, "utf-16-be"),
-    ):
-        if raw.startswith(bom):
-            body = raw[len(bom) :]
-            text = body.decode(enc)
-            break
-    else:
+    if encoding is not None:
+        norm = _lookup_encoding(encoding)
         bom = b""
+        body = raw
+        dec_enc = encoding
+        if norm == "utf-8" and raw.startswith(codecs.BOM_UTF8):
+            bom = codecs.BOM_UTF8
+            body = raw[len(bom) :]
+        elif norm in ("utf-16-le", "utf-16") and raw.startswith(codecs.BOM_UTF16_LE):
+            bom = codecs.BOM_UTF16_LE
+            body = raw[len(bom) :]
+            dec_enc = "utf-16-le"
+        elif norm in ("utf-16-be", "utf-16") and raw.startswith(codecs.BOM_UTF16_BE):
+            bom = codecs.BOM_UTF16_BE
+            body = raw[len(bom) :]
+            dec_enc = "utf-16-be"
         try:
-            text, enc = raw.decode("utf-8"), "utf-8"
-        except UnicodeDecodeError:
-            text, enc = raw.decode("cp1252"), "cp1252"
-            log.warning("%s is not UTF-8; decoded as cp1252", path)
+            text = body.decode(dec_enc)
+        except UnicodeDecodeError as exc:
+            raise InputError(f"cannot decode {path} using encoding {encoding!r}: {exc}") from exc
+        enc = dec_enc
+    else:
+        for bom, enc in (
+            (codecs.BOM_UTF8, "utf-8"),
+            (codecs.BOM_UTF16_LE, "utf-16-le"),
+            (codecs.BOM_UTF16_BE, "utf-16-be"),
+        ):
+            if raw.startswith(bom):
+                body = raw[len(bom) :]
+                try:
+                    text = body.decode(enc)
+                except UnicodeDecodeError as exc:
+                    raise InputError(f"cannot decode {path} using {enc}: {exc}") from exc
+                break
+        else:
+            bom = b""
+            try:
+                text, enc = raw.decode("utf-8"), "utf-8"
+            except UnicodeDecodeError:
+                text, enc = raw.decode("cp1252"), "cp1252"
+                log.warning("%s is not UTF-8; decoded as cp1252", path)
     newline = "\r\n" if "\r\n" in text else "\n"
     return TextDoc(text=text, encoding=enc, bom=bom, newline=newline)
 
 
-def encode_text_doc(doc: TextDoc, text: str) -> bytes:
+def encode_text_doc(doc: TextDoc, text: str, *, encoding: str | None = None) -> bytes:
+    target_enc = encoding or doc.encoding
+    target_norm = _lookup_encoding(target_enc)
+    doc_norm = _lookup_encoding(doc.encoding)
+    bom = doc.bom if target_norm == doc_norm else b""
     try:
-        return doc.bom + text.encode(doc.encoding)
+        return bom + text.encode(target_enc)
     except UnicodeEncodeError as exc:
-        raise ValidationError(f"translated text cannot be encoded as {doc.encoding}: {exc}") from exc
+        bad = exc.object[exc.start : exc.end]
+        raise ValidationError(
+            f"translated text cannot be encoded as {target_enc} "
+            f"({exc.reason} for {bad!r} at pos {exc.start}); use --encoding utf-8 or adjust target characters"
+        ) from exc
 
 
 def splice(text: str, edits: list[tuple[int, int, str]]) -> str:
@@ -86,6 +126,9 @@ class InPlaceTextHandler(FormatHandler):
     def parse(self, doc: TextDoc, path: Path) -> list[Segment]:
         raise NotImplementedError
 
+    def parse_with_config(self, doc: TextDoc, path: Path, config=None) -> list[Segment]:
+        return self.parse(doc, path)
+
     def encode(self, seg: Segment, final_text: str, doc: TextDoc) -> str:
         prefix = seg.style.get("cont_prefix", "")
         return final_text.replace("\n", doc.newline + prefix)
@@ -94,14 +137,21 @@ class InPlaceTextHandler(FormatHandler):
         return []
 
     def extract(self, path: Path) -> list[Segment]:
-        try:
-            doc = read_text_doc(path)
-        except UnicodeDecodeError as exc:
-            raise InputError(f"cannot decode {path}: {exc}") from exc
+        doc = read_text_doc(path)
         return self.parse(doc, Path(path))
 
+    def extract_configured(
+        self,
+        path: Path,
+        *,
+        encoding: str | None = None,
+        config=None,
+    ) -> list[Segment]:
+        doc = read_text_doc(path, encoding=encoding)
+        return self.parse_with_config(doc, Path(path), config=config)
+
     def render(self, path, segments, translations, options):
-        doc = read_text_doc(path)
+        doc = read_text_doc(path, encoding=options.encoding)
         edits: list[tuple[int, int, str]] = []
         report = RenderReport()
         for seg in segments:
@@ -112,7 +162,7 @@ class InPlaceTextHandler(FormatHandler):
             edits.append((seg.loc["start"], seg.loc["end"], self.encode(seg, final, doc)))
         if options.set_lang and options.lang:
             edits.extend(self.lang_edits(doc, options))
-        return encode_text_doc(doc, splice(doc.text, edits)), report
+        return encode_text_doc(doc, splice(doc.text, edits), encoding=options.encoding), report
 
 
 def line_spans(text: str) -> list[tuple[int, int, int]]:

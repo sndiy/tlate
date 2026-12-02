@@ -68,17 +68,22 @@ instruction files (`CLAUDE.md`, `GEMINI.md`, `.cursor/rules/tlate.mdc`,
    `segments_pending`, `skipped_by_reason`, `estimated_input_tokens`, `estimated_output_tokens`,
    `estimated_batches`; `--budget-tokens` triggers exit code `7` if exceeded: **STOP and ask the
    user**; never skip, truncate, or summarize segments to save tokens) →
-1. **Glossary + style** (`tlate glossary-scan --from --to`, `glossary.md`, `tlate lang check`, and
-   `languages/<tgt>/style-guide.md` or `skills/tlate/references/style-guides/default.md`, surfacing
-   `draft`/`generic` gaps) → *STOP, wait for approval* →
-2. **Pilot** (`tlate pilot <result>/work/segments.jsonl` for cross-document sampling +
-   `tlate apply --allow-partial` + `tlate compare`, reporting `risky_layouts`, `role_changes`,
+1. **Glossary + Voice Bible + style** (`tlate glossary-scan --from --to`, `glossary.md`,
+   `voice-bible.md` separated by default or combined inside `glossary.md` where `voice-bible.md`
+   takes precedence, `tlate lang check`, and `languages/<tgt>/style-guide.md` or
+   `skills/tlate/references/style-guides/default.md`, surfacing `draft`/`generic` gaps) → *STOP, wait for approval* →
+2. **Pilot** (`tlate pilot <result>/work/segments.jsonl` for cross-document & speaker-diverse
+   sampling + Adaptive 2-Pass Polish + `tlate apply --allow-partial` + `tlate compare`, reporting
+   back-translation glosses, voice rationale, `risky_layouts`, `role_changes`,
    `overflow_after_adaptive_fit`, and `cost_preview`) → *STOP, wait for approval* →
-3. **Full translation** (`tlate batch`, load `<result>/work/stable-prefix.md` or
-   `work/batches/.../stable-prefix.md` **once per session** and keep it identical across batches,
-   translate in resumable batches with checkpoints & TM, `tlate apply` — or `tlate apply
-   --allow-extra-pages` only if opted in; for very large documents, work in sections with partial
-   `apply`/`qa`/`compare` per section and resume via `tlate batch` / `--resume`) →
+3. **Full translation** (`tlate batch` with `--glossary` and `--voice-bible` / auto-detected
+   `voice-bible.md`, load `<result>/work/stable-prefix.md` or `work/batches/.../stable-prefix.md`
+   **once per session** and keep it identical across batches, apply Adaptive 2-Pass Translation
+   Protocol per `skills/tlate/references/voice-and-quality.md`, maintain rolling
+   `work/context-summary.md` + living glossary for long projects, translate in resumable batches with
+   checkpoints & TM, `tlate apply` — or `tlate apply --allow-extra-pages` only if opted in; for
+   very large documents, work in sections with partial `apply`/`qa`/`compare` per section and
+   resume via `tlate batch` / `--resume`) →
 4. **QA** (`tlate qa --from --to --result <result> --review-csv <result>/reports/review_sheet.csv`
    or `tlate review-sheet` + inspect `language_pack_status`/`unchecked_rules`, `role_changes`, and
    `review_flags` including `low_ocr_confidence`, `ocr_overlay_replacement`, RTL,
@@ -90,23 +95,29 @@ instruction files (`CLAUDE.md`, `GEMINI.md`, `.cursor/rules/tlate.mdc`,
 
 ## C. Language Quality
 - Follow the target language pack (`languages/<tgt>/pack.json` and `languages/<tgt>/style-guide.md`,
-  or `skills/tlate/references/style-guides/default.md` for generic BCP-47 fallback; check pack
-  status with `tlate lang check`, and warn the user whenever `status` is `draft` or `generic` about
-  which checks were not deterministically enforced).
-- Be consistent: one term = one equivalent throughout the document; follow the approved `glossary.md`.
+  or `skills/tlate/references/style-guides/default.md` for universal/generic BCP-47 calibration;
+  check pack status with `tlate lang check`, and warn the user whenever `status` is `draft` or
+  `generic` about which checks were not deterministically enforced).
+- Be consistent: one term = one equivalent throughout the document; follow the approved `glossary.md`
+  and `voice-bible.md` (and update `work/context-summary.md` across long sections).
+- Use the Adaptive 2-Pass Translation Protocol (`skills/tlate/references/voice-and-quality.md`):
+  mandatory Draft -> Native Grammar & Voice Polish for Pilot, dialogue, narrative/creative prose,
+  game scripts, subtitles, editorial text, and long paragraphs; 1-pass + quick check for short
+  technical labels/table cells.
 - Watch for false friends and contextual mistranslations; choose the meaning that fits the document
   domain.
-- Keep register, formality/address, and number/date/currency formatting consistent with the target
-  locale conventions throughout the document.
+- Keep register, formality/address, character voice, and number/date/currency formatting consistent
+  with `voice-bible.md` and target locale conventions throughout the document.
 
 ## D. Reporting
-Completion requires: output file(s) in `output/`, `glossary.md`, `reports/QA_report.md`,
-`reports/review_sheet.csv` (when generated), `reports/provenance.json` (when `--allow-signed` was
-used), a list of pages/segments requiring manual review (including `risky_layouts`, `role_changes`,
-and `overflow_after_adaptive_fit`), a list of untranslated elements (e.g., text inside images, form
-widget values, index/bibliography), honest reporting of `draft`/`generic` unchecked rules and lower
-layout fidelity (e.g., OCR PDFs and Arabic ToUnicode CMap artifacts), and an explicit `"not a
-certified/sworn translation"` notice for legal-looking or signed documents.
+Completion requires: output file(s) in `output/`, `glossary.md` (and `voice-bible.md` when used),
+`reports/QA_report.md`, `reports/review_sheet.csv` (when generated), `reports/provenance.json` (when
+`--allow-signed` was used), a list of pages/segments requiring manual review (including
+`risky_layouts`, `role_changes`, and `overflow_after_adaptive_fit`), a list of untranslated elements
+(e.g., text inside images, form widget values, index/bibliography), honest reporting of
+`draft`/`generic` unchecked rules and lower layout fidelity (e.g., OCR PDFs and Arabic ToUnicode
+CMap artifacts), and an explicit `"not a certified/sworn translation"` notice for legal-looking or
+signed documents.
 
 ## E. User Communication Style
 Be concise, direct, and honest. Do not ask about details that can be inferred from files or context.

@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from tlate.errors import UsageError
-from tlate.glossary import Glossary, count_term
+from tlate.glossary import Glossary, VoiceBible, count_term
 from tlate.languages import normalize_lang, output_token_ratio, profile_for
 from tlate.protect import strip_tokens
 from tlate.safety import append_jsonl
@@ -108,6 +108,8 @@ class BatchPlan:
     context_tokens: int = 0
     batch_glossaries: list[dict] = field(default_factory=list)
     glossary_tokens: int = 0
+    batch_voices: list[list[dict]] = field(default_factory=list)
+    voice_tokens: int = 0
     fuzzy_suggestions: list[dict] = field(default_factory=list)
 
     def __post_init__(self) -> None:
@@ -250,6 +252,22 @@ def _batch_glossary_entry(batch: list[Segment], glossary: Glossary) -> tuple[dic
     return entry, tokens
 
 
+def _batch_voice_entry(batch: list[Segment], voice_bible: VoiceBible) -> tuple[list[dict], int]:
+    speakers = {
+        str(s.style["speaker"]).strip().lower()
+        for s in batch
+        if isinstance(s.style, dict) and str(s.style.get("speaker") or "").strip()
+    }
+    batch_text = "\n".join(strip_tokens(s.text) for s in batch)
+    matched: list[dict] = []
+    for vp in voice_bible.characters:
+        names = vp.all_names()
+        if any(n.lower() in speakers for n in names) or any(count_term(n, batch_text) > 0 for n in names):
+            matched.append(vp.to_compact_dict())
+    tokens = estimate_tokens(json.dumps(matched, ensure_ascii=False)) if matched else 0
+    return matched, tokens
+
+
 def plan_batches(
     segments: list[Segment],
     done: dict[str, str],
@@ -260,6 +278,7 @@ def plan_batches(
     structure_aware: bool = True,
     context_segments: int = 1,
     glossary: Glossary | None = None,
+    voice_bible: VoiceBible | None = None,
     fuzzy_tm: bool = False,
     fuzzy_threshold: float = 0.85,
     wire_format: str = "jsonl",
@@ -323,6 +342,14 @@ def plan_batches(
             batch_glossaries.append(entry)
             glossary_tokens += toks
 
+    batch_voices: list[list[dict]] = []
+    voice_tokens = 0
+    if voice_bible is not None and voice_bible.characters:
+        for batch in batches:
+            v_entry, v_toks = _batch_voice_entry(batch, voice_bible)
+            batch_voices.append(v_entry)
+            voice_tokens += v_toks
+
     fuzzy_suggestions: list[dict] = []
     if fuzzy_tm and tm is not None and len(tm) > 0:
         for s in todo:
@@ -354,12 +381,14 @@ def plan_batches(
         context_tokens=context_tokens,
         batch_glossaries=batch_glossaries,
         glossary_tokens=glossary_tokens,
+        batch_voices=batch_voices,
+        voice_tokens=voice_tokens,
         fuzzy_suggestions=fuzzy_suggestions,
     )
 
 
 def select_pilot_segments(segments: list[Segment], count: int = 10) -> list[Segment]:
-    """Sample representative pending segments across document positions and structural types."""
+    """Sample representative pending segments across document positions, structural types, and speakers."""
     if count <= 0:
         return []
     pending = [s for s in segments if s.status == "pending"]
@@ -379,6 +408,20 @@ def select_pilot_segments(segments: list[Segment], count: int = 10) -> list[Segm
     _add(next((i for i, s in enumerate(pending) if s.type == "table_cell"), None))
     _add(min(range(len(pending)), key=lambda i: (len(pending[i].text), i)))
     _add(max(range(len(pending)), key=lambda i: (len(pending[i].text), -i)))
+
+    # Diversify across distinct style.speaker values when present
+    seen_speakers = {
+        str(pending[i].style.get("speaker")).strip().lower()
+        for i in selected
+        if isinstance(pending[i].style, dict) and str(pending[i].style.get("speaker") or "").strip()
+    }
+    for idx, s in enumerate(pending):
+        if len(selected) >= count:
+            break
+        sp = str(s.style.get("speaker") or "").strip() if isinstance(s.style, dict) else ""
+        if sp and sp.lower() not in seen_speakers:
+            _add(idx)
+            seen_speakers.add(sp.lower())
 
     if len(selected) < count and count > 1:
         for step in range(count):
@@ -474,6 +517,7 @@ def render_stable_prefix(
     target_lang: str,
     style_guide_path: str,
     glossary: Glossary | None = None,
+    voice_bible: VoiceBible | None = None,
     wire_format: str = "jsonl",
 ) -> str:
     """Render static session instructions for prompt/context caching across batches."""
@@ -491,6 +535,10 @@ def render_stable_prefix(
         "",
         f"- Language pair: `{src_lang}` -> `{tgt_lang}` ({tgt_prof.name})",
         f"- Style guide reference: `{style_guide_path}`",
+    ]
+    if voice_bible is not None and voice_bible.source_path:
+        lines.append(f"- Voice bible reference: `{voice_bible.source_path}`")
+    lines += [
         f"- Wire format: `{wire_format}` (`{schema_line}`)",
         "",
         "## Core Rules",
@@ -516,6 +564,26 @@ def render_stable_prefix(
             "each batch's JSONL items and compact batch-local glossary/context vary."
         ),
     ]
+    if voice_bible is not None and not voice_bible.is_empty:
+        if voice_bible.style_register or voice_bible.style_notes:
+            lines += ["", "## Style & Register"]
+            lines += [f"- **{k}:** {v}" for k, v in voice_bible.style_register.items()]
+            lines += [f"- {note}" for note in voice_bible.style_notes]
+        if voice_bible.characters:
+            lines += [
+                "",
+                "## Characters / Voices",
+                "| Character | Role | Register | Pronouns | Speech Style | Avoid |",
+                "|---|---|---|---|---|---|",
+            ]
+            for vp in voice_bible.characters:
+                lines.append(
+                    f"| {vp.name} | {vp.role} | {vp.register} | {vp.pronouns} | {vp.speech_style} | {vp.avoid} |"
+                )
+        if voice_bible.linguistic_brief or voice_bible.linguistic_notes:
+            lines += ["", "## Linguistic Brief"]
+            lines += [f"- **{k}:** {v}" for k, v in voice_bible.linguistic_brief.items()]
+            lines += [f"- {note}" for note in voice_bible.linguistic_notes]
     if glossary is not None and (glossary.pairs or glossary.forbidden or glossary.excluded):
         lines += ["", "## Core Glossary"]
         if glossary.pairs:

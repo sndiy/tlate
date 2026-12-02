@@ -6,7 +6,7 @@ abstract: >-
   Deterministic extract, OCR, apply, and QA CLI paired with an agentskills.io Agent Skill and
   AGENTS.md ruleset so AI coding agents translate documents across any language pair while
   preserving layout and never overwriting source files.
-version: 0.1.1
+version: 0.2.0
 license: MIT
 repository-code: "https://github.com/sndiy/tlate"
 authors:

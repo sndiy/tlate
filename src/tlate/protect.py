@@ -21,10 +21,42 @@ EMAIL_RE = re.compile(r"(?<![\w.+-])[\w.+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+")
 PLACEHOLDER_RES = (
     re.compile(r"\{\{[^{}]*\}\}"),  # {{name}}
     re.compile(r"\$\{[^{}]*\}"),  # ${name}
+    re.compile(r"\{\d+(?:,-?\d+)?(?::[A-Za-z0-9#.,%+-]+)?\}"),  # {0:N2}, {0:0,0.00}, {1,-10:C2}
     re.compile(r"\{[A-Za-z0-9_.:-]*\}"),  # {name} {0} {}
     re.compile(r"%\([A-Za-z0-9_]+\)[-+#0]*\d*(?:\.\d+)?[sdifr]"),  # %(name)s
     re.compile(r"%(?:\d+\$)?[-+#0]*\d*(?:\.\d+)?(?:ll|l|h)?[sdifuxXeEgGc@]"),  # %s %1$s %.2f
     re.compile(r"(?<![\w$])\$[A-Za-z_][A-Za-z0-9_]*"),  # $var
+)
+RPGMAKER_RES = (
+    re.compile(r"\\[A-Za-z]+\[\d+\]"),  # \C[1], \N[1], \V[1], \I[1]
+    re.compile(r"\\[.|$!><^\\{}]"),  # \., \|, \!, \$, etc.
+)
+BBCODE_UNITY_RENPY_RES = (
+    re.compile(
+        r"\[/?(?:b|i|u|s|color|size|font|url|img|center|left|right|ruby|rt|rb|a|w|nw|fast|cps|"
+        r"plain|alpha|outlinecolor|space|vspace|k)(?:=[^\]]+)?\]",
+        re.IGNORECASE,
+    ),
+    re.compile(r"\[[A-Za-z_][A-Za-z0-9_.]*(?:![A-Za-z]+)?\]"),  # [player], [hero.name!t]
+    re.compile(
+        r"</?(?:color|size|b|i|u|s|material|quad|align|alpha|cspace|font|indent|line-height|"
+        r"line-indent|link|lowercase|uppercase|smallcaps|margin|mark|mspace|noparse|nobr|page|"
+        r"pos|rotate|space|style|sub|sup|voffset|width)(?:=[^<>]+)?>",
+        re.IGNORECASE,
+    ),
+    re.compile(r"<sprite(?:=[^<>]+|\s+[^<>]+)?>", re.IGNORECASE),
+    re.compile(
+        r"\{/?(?:w|nw|p|fast|cps|b|i|u|s|plain|a|alpha|color|font|k|outlinecolor|size|"
+        r"space|vspace|rb|rt|done|clear)(?:=[^{}]+)?\}",
+        re.IGNORECASE,
+    ),
+)
+WEB_TEMPLATE_RES = (
+    re.compile(r"\{%-?[\s\S]*?-?%\}"),  # {% ... %}
+    re.compile(r"\{#[\s\S]*?#\}"),  # {# ... #}
+)
+SCRIPT_ESCAPE_RES = (
+    re.compile(r"\\(?:n|r|t)"),  # literal \n, \r, \t
 )
 TAG_RE = re.compile(r"</?[A-Za-z][\w:.-]*(?:\s+[^<>]*?)?\s*/?>")
 WIN_PATH_RE = re.compile(r"(?<![\w])[A-Za-z]:\\[^\s<>\"'|*?]+")
@@ -42,10 +74,15 @@ class MaskOptions:
     icu: bool = True
     tags: bool = False
     paths: bool = True
+    game_tags: bool = False
+    template_tags: bool = False
+    script_escapes: bool = False
 
 
 DEFAULT_OPTIONS = MaskOptions()
 MARKUP_OPTIONS = MaskOptions(tags=True)
+WEB_OPTIONS = MaskOptions(tags=True, template_tags=True)
+GAME_OPTIONS = MaskOptions(tags=True, game_tags=True, template_tags=True, script_escapes=True)
 
 
 class TokenError(ValueError):
@@ -160,6 +197,15 @@ def find_protected_spans(
     if options.placeholders:
         for pat in PLACEHOLDER_RES:
             secondary += [(m.start(), m.end()) for m in pat.finditer(text)]
+    if options.game_tags:
+        for pat in (*RPGMAKER_RES, *BBCODE_UNITY_RENPY_RES):
+            secondary += [(m.start(), m.end()) for m in pat.finditer(text)]
+    if options.template_tags:
+        for pat in WEB_TEMPLATE_RES:
+            secondary += [(m.start(), m.end()) for m in pat.finditer(text)]
+    if options.script_escapes:
+        for pat in SCRIPT_ESCAPE_RES:
+            secondary += [(m.start(), m.end()) for m in pat.finditer(text)]
 
     chosen: list[tuple[int, int]] = []
 
@@ -207,6 +253,51 @@ def mask(
         pos = e
     out.append(text[pos:])
     return "".join(out), protect
+
+
+def apply_extra_patterns(
+    masked_text: str,
+    protect: dict[str, str],
+    extra_patterns: Sequence[re.Pattern[str]],
+) -> tuple[str, dict[str, str]]:
+    """Mask additional ``extra_patterns`` matches outside existing ``⟦...⟧`` tokens."""
+    if not extra_patterns or not masked_text:
+        return masked_text, protect
+
+    token_spans = [(m.start(), m.end()) for m in TOKEN_RE.finditer(masked_text)]
+    candidates: list[tuple[int, int]] = []
+    for pat in extra_patterns:
+        for m in pat.finditer(masked_text):
+            s, e = m.start(), m.end()
+            if e <= s:
+                continue
+            if any(s < te and ts < e for ts, te in token_spans):
+                continue
+            candidates.append((s, e))
+    if not candidates:
+        return masked_text, protect
+
+    chosen: list[tuple[int, int]] = []
+    for s, e in sorted(set(candidates), key=lambda x: (x[0], -(x[1] - x[0]))):
+        if not any(s < ce and cs < e for cs, ce in chosen):
+            chosen.append((s, e))
+    chosen.sort()
+
+    new_protect = dict(protect)
+    n = 1
+    out: list[str] = []
+    pos = 0
+    for s, e in chosen:
+        out.append(masked_text[pos:s])
+        while f"⟦P{n}⟧" in new_protect:
+            n += 1
+        tok = f"⟦P{n}⟧"
+        new_protect[tok] = masked_text[s:e]
+        out.append(tok)
+        n += 1
+        pos = e
+    out.append(masked_text[pos:])
+    return "".join(out), new_protect
 
 
 def restore(text: str, protect: dict[str, str]) -> str:

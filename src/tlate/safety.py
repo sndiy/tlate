@@ -137,6 +137,63 @@ def make_result_dir(
     return result
 
 
+def make_project_result_dir(
+    source_dir: Path,
+    files_meta: list[dict],
+    out_root: Path | None = None,
+    dry_run: bool = False,
+    *,
+    source_lang: str = "auto",
+    target_lang: str,
+    extra_manifest: dict | None = None,
+) -> Path:
+    """Create a project-mode result folder and MANIFEST.json with per-file SHA-256 hashes."""
+    from tlate.languages import lang_file_tag, normalize_lang
+
+    src_lang = normalize_lang(source_lang, allow_auto=True)
+    tgt_lang = normalize_lang(target_lang, allow_auto=False)
+    tag = lang_file_tag(tgt_lang)
+
+    source_dir = Path(source_dir).resolve()
+    if not source_dir.is_dir():
+        raise InputError(f"source is not a directory: {source_dir}")
+    root = Path(out_root).resolve() if out_root else source_dir.parent / "tlate-output"
+    stamp = time.strftime("%Y%m%d-%H%M%S")
+    base = f"{source_dir.name}_{tag}_{stamp}"
+    if dry_run:
+        return unique_path(root / base)
+    root.mkdir(parents=True, exist_ok=True)
+    result = None
+    for i in range(1, 1000):
+        cand = root / (base if i == 1 else f"{base}-{i}")
+        try:
+            cand.mkdir(exist_ok=False)
+        except FileExistsError:
+            continue
+        result = cand
+        break
+    if result is None:
+        raise SafetyError("could not create a unique result folder")
+    for sub in ("output", "work", "reports"):
+        (result / sub).mkdir()
+    manifest = {
+        "tool": "tlate",
+        "tool_version": __version__,
+        "mode": "project",
+        "source_path": str(source_dir),
+        "file_count": len(files_meta),
+        "files": files_meta,
+        "created": time.strftime("%Y-%m-%dT%H:%M:%S"),
+        "python": platform.python_version(),
+        "source_language": src_lang,
+        "target_language": tgt_lang,
+    }
+    if extra_manifest:
+        manifest.update(extra_manifest)
+    write_new_text(result / MANIFEST, json.dumps(manifest, indent=2, ensure_ascii=False))
+    return result
+
+
 def read_manifest(result_dir: Path) -> dict:
     mpath = Path(result_dir) / MANIFEST
     if not mpath.is_file():
@@ -156,20 +213,33 @@ def record_output(result_dir: Path, output: Path, extra: dict | None = None) -> 
 
 
 def verify_result_dir(result_dir: Path) -> tuple[bool, list[str]]:
-    """Check the source hash from MANIFEST and every recorded output hash."""
+    """Check source hash(es) from MANIFEST and every recorded output hash."""
     result_dir = Path(result_dir)
     messages: list[str] = []
     ok = True
     m = read_manifest(result_dir)
-    src = Path(m["source_path"])
-    if not src.is_file():
-        ok = False
-        messages.append(f"FAIL source missing: {src}")
-    elif sha256_file(src) != m["source_sha256"]:
-        ok = False
-        messages.append(f"FAIL source changed since the result folder was created: {src}")
+    if m.get("mode") == "project" or "files" in m:
+        for rec in m.get("files") or []:
+            src = Path(rec["source_path"])
+            label = rec.get("rel_path") or str(src)
+            if not src.is_file():
+                ok = False
+                messages.append(f"FAIL source missing: {label} ({src})")
+            elif sha256_file(src) != rec["sha256"]:
+                ok = False
+                messages.append(f"FAIL source changed since the result folder was created: {label}")
+            else:
+                messages.append(f"OK source unchanged (sha256 {rec['sha256'][:16]}...): {label}")
     else:
-        messages.append(f"OK source unchanged (sha256 {m['source_sha256'][:16]}...): {src}")
+        src = Path(m["source_path"])
+        if not src.is_file():
+            ok = False
+            messages.append(f"FAIL source missing: {src}")
+        elif sha256_file(src) != m["source_sha256"]:
+            ok = False
+            messages.append(f"FAIL source changed since the result folder was created: {src}")
+        else:
+            messages.append(f"OK source unchanged (sha256 {m['source_sha256'][:16]}...): {src}")
     log = result_dir / OUTPUTS_LOG
     if log.is_file():
         for line in log.read_text(encoding="utf-8").splitlines():

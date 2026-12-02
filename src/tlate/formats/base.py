@@ -24,6 +24,7 @@ class ApplyOptions:
     source_lang: str = "auto"
     neutralize_signatures: bool = False
     allow_extra_pages: bool = False
+    encoding: str | None = None
 
 
 @dataclass
@@ -64,6 +65,16 @@ class FormatHandler:
 
     def extract(self, path: Path) -> list[Segment]:
         raise NotImplementedError
+
+    def extract_configured(
+        self,
+        path: Path,
+        *,
+        encoding: str | None = None,
+        config=None,
+    ) -> list[Segment]:
+        """Extract segments honoring optional encoding/config overrides."""
+        return self.extract(path)
 
     def iter_extract(self, path: Path) -> Iterator[Segment]:
         yield from self.extract(path)

@@ -2,14 +2,16 @@
 
 ## Design principles
 1. **Separation of concerns:** the AI agent/model only translates text; deterministic Python code
-   handles parsing, hybrid OCR, token protection, format rewriting, visual comparison, and QA
-   checks.
+   handles parsing, project discovery, patch sync, hybrid OCR, token protection, format rewriting,
+   visual comparison, and Smart QA checks.
 2. **Centralized safety invariants:** all file writes go through `tlate.safety.write_new_bytes`
    (`open(..., "xb")`). Format handlers never write directly to disk — they only return new
    `bytes`.
-3. **Minimal and isolated dependencies:** text/web/localization formats use the Python stdlib.
+3. **Minimal and isolated dependencies:** 30+ document, web, mobile, config, tabular, and game
+   handlers (plus `tlate.toml` loading via `tomllib`) use the Python stdlib only.
    `lxml`, `PyYAML`, `Pillow`, `pypdfium2`, `tesserocr`, and `PyMuPDF` are lazy-imported
-   through optional extras.
+   through optional extras. Third-party format plugins are discovered dynamically via Python entry
+   points (`group="tlate.formats"`).
 
 ## Data flow diagram
 
@@ -43,13 +45,21 @@ Each line in `work/segments.jsonl` is a JSON object:
 | `status` | string | `pending` (must be translated) or `skip` (no translatable letters) |
 | `source_lang` / `target_lang` | string *(optional)* | Normalized BCP-47 language code (e.g., `auto`, `en`, `id`, `ja`, `ar`) |
 
-The companion file `segments.meta.json` stores `schema`, `format`, `source_path`, `source_sha256`,
-`source_language`, `target_language`, and OCR metadata (`ocr_engine`, `page_modes`,
-`low_confidence_segments`) when produced by `tlate ocr`. During `apply`, the source hash is
+The companion file `segments.meta.json` stores `schema`, `format`, `mode` (`"single"` or
+`"project"`), `files` (for multi-file projects), `encoding` (when non-UTF-8), `source_path`,
+`source_sha256`, `source_language`, `target_language`, and OCR metadata (`ocr_engine`, `page_modes`,
+`low_confidence_segments`) when produced by `tlate ocr`. During `apply`, source hashes are
 re-verified so segments are never applied to a modified file.
 
-## PDF & OCR engine abstraction layer
+## Engine, project & plugin layers
 
+- **`config.py` & `project.py` & `sync.py`:** load `tlate.toml` presets/rules via stdlib `tomllib`,
+  discover multi-file directories into one unified `work/segments.jsonl` + shared `glossary.md` /
+  `voice-bible.md` / `work/tm.jsonl` with mirrored `output/` trees, and perform 2-way/3-way patch
+  seeding (`tlate sync` / `extract --existing-target`).
+- **`formats/__init__.py` plugin registry:** loads 30+ built-in format handlers and discovers
+  third-party `FormatHandler` plugins via `importlib.metadata.entry_points(group="tlate.formats")`
+  (built-in handler names remain protected).
 - **`PdfEngine` ([src/tlate/pdf/__init__.py](../src/tlate/pdf/__init__.py)):** `PdfHandler` communicates
   exclusively through this interface so the default PDF backend (`PyMuPdfEngine`, `[pdf]` extra) can
   be swapped via `register_engine()` or `TLATE_PDF_ENGINE`
@@ -67,6 +77,7 @@ re-verified so segments are never applied to a modified file.
 | `1` | Check failed (`qa` found errors / `verify` detected modifications) |
 | `2` | CLI argument error (including invalid `--from`/`--to` language codes) |
 | `3` | Input error (missing file, unsupported/corrupted format) |
-| `4` | Safety refusal (would overwrite file, source changed, encrypted/DRM input) |
+| `4` | Safety refusal (would overwrite file, source changed, encrypted/DRM input, archive/limit violation) |
 | `5` | Optional dependency not installed |
-| `6` | Validation error (incomplete segments, corrupted/missing `⟦Pn⟧` tokens) |
+| `6` | Validation error (incomplete segments, corrupted/missing `⟦Pn⟧` tokens, unencodable target characters) |
+| `7` | Token budget exceeded (`--budget-tokens` tripped without trimming) |

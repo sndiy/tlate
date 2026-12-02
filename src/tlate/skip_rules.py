@@ -29,6 +29,89 @@ _SNAKE_OR_CONST_RE = re.compile(r"^(?:[A-Za-z_][A-Za-z0-9_]*_[A-Za-z0-9_]+|_[A-Z
 _CAMEL_CASE_RE = re.compile(r"^[a-z][a-z0-9]*[A-Z][A-Za-z0-9]*$")
 _DOTTED_MULTI_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*){2,}$")
 _DOTTED_LOWER_RE = re.compile(r"^[a-z_][a-z0-9_]*\.[A-Za-z_][A-Za-z0-9_]*$")
+_HEX_COLOR_RE = re.compile(r"^#(?:[0-9A-Fa-f]{3,4}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$")
+_ASSET_FILENAME_RE = re.compile(
+    r"^[A-Za-z0-9_./\\-]+\.(?:png|jpe?g|gif|webp|svg|bmp|ogg|wav|mp3|m4a|mp4|webm|ttf|otf|woff2?|json|ya?ml)$",
+    re.IGNORECASE,
+)
+_SEMVER_RE = re.compile(r"^v?\d+\.\d+(?:\.\d+)?(?:-[A-Za-z0-9.-]+)?$")
+_LOCALE_RE = re.compile(r"^[a-z]{2,3}(?:[-_][A-Za-z0-9]{2,8}){0,2}$")
+_CSS_OR_SLUG_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)+$")
+
+_TECHNICAL_LEAF_KEYS = frozenset(
+    {
+        "id",
+        "uuid",
+        "guid",
+        "sha",
+        "sha256",
+        "md5",
+        "hash",
+        "url",
+        "uri",
+        "href",
+        "src",
+        "icon",
+        "icon_name",
+        "iconname",
+        "iconindex",
+        "image",
+        "image_path",
+        "imagepath",
+        "sprite",
+        "texture",
+        "audio",
+        "bgm",
+        "bgs",
+        "sfx",
+        "sound",
+        "filename",
+        "filepath",
+        "file_path",
+        "file_name",
+        "asset",
+        "asset_path",
+        "color",
+        "colour",
+        "hex_color",
+        "css_class",
+        "classname",
+        "font",
+        "font_family",
+        "locale",
+        "lang_code",
+        "language_code",
+        "version",
+        "semver",
+        "timestamp",
+        "created_at",
+        "updated_at",
+        "mime_type",
+        "content_type",
+        "facename",
+        "charactername",
+        "battlername",
+        "parallaxname",
+    }
+)
+_TECHNICAL_KEY_SUFFIXES = (
+    "_id",
+    "_url",
+    "_uri",
+    "_href",
+    "_path",
+    "_file",
+    "_hash",
+    "_uuid",
+    "_guid",
+    "_icon",
+    "_image",
+    "_audio",
+    "_sprite",
+    "_color",
+    "_class",
+    "_locale",
+)
 
 
 def _is_letter(ch: str) -> bool:
@@ -182,13 +265,40 @@ def _is_already_target_language(stripped: str, source_lang: str, target_lang: st
     return True
 
 
+def classify_key_skip_reason(key_path: str | None, compact_text: str) -> str | None:
+    """Conservatively skip non-translatable technical/asset key values when text is non-prosaic."""
+    if not key_path or not compact_text:
+        return None
+    leaf = key_path.rsplit(".", 1)[-1].strip().lower()
+    if leaf not in _TECHNICAL_LEAF_KEYS and not leaf.endswith(_TECHNICAL_KEY_SUFFIXES):
+        return None
+    val = compact_text.strip()
+    if (
+        _HEX_COLOR_RE.match(val)
+        or _ASSET_FILENAME_RE.match(val)
+        or _SEMVER_RE.match(val)
+        or _CSS_OR_SLUG_RE.match(val)
+        or (leaf in {"locale", "lang_code", "language_code"} and _LOCALE_RE.match(val))
+    ):
+        return "non_translatable_key"
+    has_sentence_punct = any(ch in val for ch in ".!?。！？")
+    if len(val.split()) <= 3 and not has_sentence_punct:
+        return "non_translatable_key"
+    return None
+
+
 def classify_skip_reason(
     masked_text: str,
     *,
     source_lang: str = "auto",
     target_lang: str | None = None,
+    key: str | None = None,
+    config=None,
 ) -> str | None:
     """Return a conservative skip reason string or ``None`` if the segment should be translated."""
+    if config is not None and key and not config.key_allowed(key):
+        return "excluded_by_config"
+
     if not masked_text or not masked_text.strip():
         return "empty_or_whitespace"
 
@@ -215,6 +325,10 @@ def classify_skip_reason(
 
     if _is_code_or_identifier(compact):
         return "code_or_identifier"
+
+    key_reason = classify_key_skip_reason(key, compact)
+    if key_reason is not None:
+        return key_reason
 
     if target_lang is not None and _is_already_target_language(compact, source_lang, target_lang):
         return "already_target_language"

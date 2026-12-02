@@ -62,9 +62,10 @@ translation"** notice for legal-looking or signed documents.
 
 ### 0. Init, Inspect & Extract / OCR
 ```bash
-tlate init "<source>" --from <src> --to <tgt>
-tlate inspect "<source>" --to <tgt> --json "<result>/reports/inventory.json"
+tlate init "<source_or_dir>" --from <src> --to <tgt>
+tlate inspect "<source_or_dir>" --to <tgt> --json "<result>/reports/inventory.json"
 ```
+- Supports both single files and recursive directories (multi-file Project Mode sharing one `glossary.md`, `voice-bible.md`, and `work/tm.jsonl`), plus `--config tlate.toml`, `--profile <preset>` (`rpgmaker`, `unity`, `renpy`, `web`, `mobile`, `docs`), and `--encoding <enc>` (e.g., `shift_jis`, `utf-16-le`, `euc_kr`, `gb18030`, `cp1252`).
 - All subsequent artifacts belong strictly under `<result>/{output,work,reports}`.
 - **STOP and ask/report before proceeding** if any of these occur:
   - `encrypted_open` or `drm` (**exit code 4**) → **STOP** and report (never attempt decryption or
@@ -91,13 +92,13 @@ tlate inspect "<source>" --to <tgt> --json "<result>/reports/inventory.json"
     [references/layout-by-format.md](references/layout-by-format.md) and `docs/formats/ocr.md`),
     and treat OCR segments in `<result>/work/segments.jsonl` (not page images alone) as the source
     of truth.
-- Otherwise (text-layer PDF or non-PDF formats), extract normally (streaming + checkpointed):
+- Otherwise (text-layer PDF, project directories, or non-PDF formats), extract normally (streaming + checkpointed):
   ```bash
-  tlate extract "<source>" --result "<result>" --from <src> --to <tgt>
+  tlate extract "<source_or_dir>" --result "<result>" --from <src> --to <tgt>
   ```
-  Use `--resume` if extraction or OCR was interrupted.
+  Use `--resume` if extraction or OCR was interrupted. When updating an existing translation (`v1 -> v2`), pass `--existing-target <old>` (and `--previous-source <old_src>`) to `extract`, or run `tlate sync "<source_or_dir>" --result "<result>" --existing-target <old>` afterward so unchanged segments are pre-seeded automatically.
 
-### 1. Glossary & Style (Checkpoint 1 — STOP & wait for approval)
+### 1. Glossary, Voice Bible & Style (Checkpoint 1 — STOP & wait for approval)
 ```bash
 tlate glossary-scan "<result>/work/segments.jsonl" \
   --from <src> --to <tgt> --out "<result>/reports/glossary-candidates.md"
@@ -105,46 +106,60 @@ tlate glossary-scan "<result>/work/segments.jsonl" \
 - Copy [assets/glossary-template.md](assets/glossary-template.md) to `<result>/glossary.md` and
   fill in: language pair (`<src> -> <tgt>`), domain, formality/address, key terms, untranslated
   entities, and **Forbidden translations**.
-- Consult `languages/<tgt>/style-guide.md` and `languages/<tgt>/pack.json` when available (or
-  [references/style-guides/default.md](references/style-guides/default.md) in generic mode; run
-  `tlate lang check` and note any `draft`/`generic` unchecked rules).
-- Present the glossary, style decisions, and any `draft`/`generic` expectations to the user, then
+- Copy [assets/voice-bible-template.md](assets/voice-bible-template.md) to `<result>/voice-bible.md`
+  (separated default mode; or append `## Style & Register`, `## Characters / Voices`, and
+  `## Linguistic Brief` to `glossary.md` for small single-file jobs — `voice-bible.md` takes
+  precedence when both exist).
+- Consult `languages/<tgt>/style-guide.md` and `languages/<tgt>/pack.json` when available (and
+  [references/style-guides/default.md](references/style-guides/default.md) for universal/generic
+  calibration; run `tlate lang check` and note any `draft`/`generic` unchecked rules).
+- Present the glossary, voice/style brief, and any `draft`/`generic` expectations to the user, then
   **STOP and wait for explicit user approval** before translating (mandatory for documents > 5
   pages).
 
 ### 2. Pilot (Checkpoint 2 — STOP & wait for approval)
-- Sample representative segments across document positions and structural types (headings, tables,
-  shortest/longest) across any format using `tlate pilot`:
+- Sample representative segments across document positions, structural types (headings, tables,
+  shortest/longest), and speakers using `tlate pilot`:
   ```bash
   tlate pilot "<result>/work/segments.jsonl" --count 10 --out "<result>/work/pilot-segments.jsonl"
   ```
-- Write their translations to `<result>/work/translations/pilot.jsonl` (`{"id": "...", "text": "..."}`),
+- Apply the **Adaptive 2-Pass Translation Protocol** (`Pass 1: Accuracy Draft` -> `Pass 2: Native
+  Grammar & Voice Polish`, see [references/voice-and-quality.md](references/voice-and-quality.md))
+  to write pilot translations to `<result>/work/translations/pilot.jsonl` (`{"id": "...", "text": "..."}`),
   keeping every protected token (`⟦P1⟧`, `⟦S1⟧...⟦/S1⟧`) intact.
 - Apply partially and render a visual comparison:
   ```bash
   tlate apply --result "<result>" --allow-partial
   tlate compare "<source>" "<output>" --out "<result>/reports/pilot.png" --pages 1
   ```
-- Report `risky_layouts`, `layout_metadata.role_changes`, `review_flags` (including
-  `overflow_after_adaptive_fit`), job scope, and `cost_preview` token estimates, then **STOP and
-  wait for explicit user approval**.
+- Present the **Non-Speaker Pilot Explanation checklist** (side-by-side table, back-translation
+  gloss, register/voice rationale, idiom notes), plus `risky_layouts`,
+  `layout_metadata.role_changes`, `review_flags` (`overflow_after_adaptive_fit`), job scope, and
+  `cost_preview` token estimates, then **STOP and wait for explicit user approval**.
 
-### 3. Full Translation (resumable & prefix-cached)
+### 3. Full Translation (resumable, voice-locked & prefix-cached)
 ```bash
 tlate batch "<result>/work/segments.jsonl" --max-tokens 1500 \
-  --glossary "<result>/glossary.md" --wire-format compact
+  --glossary "<result>/glossary.md" --voice-bible "<result>/voice-bible.md" --wire-format compact
 ```
+- (`--voice-bible` is optional when `<result>/voice-bible.md` sits beside `glossary.md` or combined
+  sections live inside `glossary.md`; `voice-bible.md` always takes precedence.)
 - **Load stable prefix once:** read `<result>/work/stable-prefix.md` (or
   `<result>/work/batches/run-.../stable-prefix.md` on subsequent runs) **once per session** and keep
-  it **identical across batches** (enables provider-agnostic prompt caching; see `docs/efficiency.md`).
-- Translate each `batch-NNNN.jsonl` (including extracted PDF `bookmark` segments when present so
-  document outlines stay localized) into `<result>/work/translations/batch-NNNN.jsonl` following
-  `<result>/glossary.md` and the compact `{"i": "...", "t": "..."}` (or `{"id": "...", "text": "..."}`)
-  schema. Treat `"context"` entries (`"do_not_translate": true`) as read-only reference.
+  it **identical across batches** (enables provider-agnostic prompt caching and locks Voice Bible
+  rules; see `docs/efficiency.md`).
+- Translate each `batch-NNNN.jsonl` (including extracted PDF `bookmark` segments when present)
+  using **Adaptive 2-Pass Polish** for dialogue, narrative/creative prose, game scripts, subtitles,
+  editorial text, and long paragraphs (1-pass + quick check for short technical labels/table cells),
+  respecting batch-injected `"voices"` and `"glossary"` entries into
+  `<result>/work/translations/batch-NNNN.jsonl` (`{"i": "...", "t": "..."}` or
+  `{"id": "...", "text": "..."}`). Treat `"context"` entries (`"do_not_translate": true`) as
+  read-only reference.
+- For long/multi-chapter jobs, maintain `<result>/work/context-summary.md` and update `glossary.md`
+  / `voice-bible.md` as new recurring terms or speakers appear, then re-run `tlate batch` (automatically
+  skips completed segments, deduplicates identical text, and reuses `<result>/work/tm.jsonl`).
 - Optional flags: `--context-segments 0|1|2|3` (default `1`), `--fuzzy-tm` (emits `review_required`
   suggestions without auto-applying), and `--budget-tokens <N>` (exits `7` if exceeded).
-- Re-running `tlate batch` automatically skips completed segments, deduplicates identical text, and
-  reuses translation memory (`<result>/work/tm.jsonl`).
 - After all batches are translated, write the new output file (never convert through intermediate
   formats such as DOCX→PDF→DOCX):
   ```bash
@@ -155,15 +170,11 @@ tlate batch "<result>/work/segments.jsonl" --max-tokens 1500 \
 
 ### 4. QA
 ```bash
-tlate qa "<source>" "<output>" --result "<result>" --from <src> --to <tgt> \
-  --glossary "<result>/glossary.md" --report "<result>/reports/QA_report.md" \
-  --review-csv "<result>/reports/review_sheet.csv"
+tlate qa "<source_or_dir>" "<output_or_dir>" --result "<result>" --from <src> --to <tgt> \
+  --glossary "<result>/glossary.md" --voice-bible "<result>/voice-bible.md" \
+  --report "<result>/reports/QA_report.md" --review-csv "<result>/reports/review_sheet.csv"
 ```
-- Inspect `language_pack_status` and `unchecked_rules`, all `review_flags` (`low_ocr_confidence`,
-  `ocr_overlay_replacement`, RTL/bidi layout, `rotated_or_vertical_text`, and
-  `overflow_after_adaptive_fit`), `layout_metadata.role_changes`, duplicate-consistency warnings,
-  cropped PNGs in `<result>/reports/ocr-crops/` (if `--export-crops` was used), and compare a 10%
-  stratified sample plus 100% of flagged pages via `tlate compare`.
+- Inspect `language_pack_status` and `unchecked_rules`, per-segment constraints (`max_chars`/`max_lines`/`max_bytes`), Voice Bible warnings, CLDR plural category validation (PO/ARB/Android XML/XCStrings), all `review_flags` (`low_ocr_confidence`, `ocr_overlay_replacement`, RTL/bidi layout, `rotated_or_vertical_text`, and `overflow_after_adaptive_fit`), `layout_metadata.role_changes`, single/cross-file duplicate-consistency warnings, cropped PNGs in `<result>/reports/ocr-crops/`, and `tlate compare` samples.
 - Complete human review scoring in `review_sheet.csv` (or regenerate via `tlate review-sheet`),
   perform a back-translation spot-check, and verify
   [references/qa-checklist.md](references/qa-checklist.md). Repeat fixes until `ERROR: 0` and
@@ -205,5 +216,7 @@ tlate verify "<result>"
 ## References
 - [references/layout-by-format.md](references/layout-by-format.md) — format-specific layout & OCR rules
 - [references/qa-checklist.md](references/qa-checklist.md) — pre-completion QA & safety checklist
-- [references/style-guides/default.md](references/style-guides/default.md) — default multi-language style guide
+- [references/voice-and-quality.md](references/voice-and-quality.md) — Voice Bible, Adaptive 2-Pass Polish & Pilot checklist
+- [references/style-guides/default.md](references/style-guides/default.md) — universal multi-language calibration guide
 - [assets/glossary-template.md](assets/glossary-template.md) — glossary template (parsed by QA)
+- [assets/voice-bible-template.md](assets/voice-bible-template.md) — Voice & Style Bible template (parsed by `tlate batch`)

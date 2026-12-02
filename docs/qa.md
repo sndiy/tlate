@@ -13,22 +13,28 @@ tlate qa source.docx output_JA.docx \
   --result tlate-output/<project> \
   --from en --to ja \
   --glossary tlate-output/<project>/glossary.md \
+  --voice-bible tlate-output/<project>/voice-bible.md \
   --report tlate-output/<project>/reports/QA_report.md \
   --review-csv tlate-output/<project>/reports/review_sheet.csv
 ```
 
+For multi-file projects, pass `--result <project_folder>` (or `SOURCE_DIR TARGET_DIR`) to run per-file checks across all mirrored files plus cross-file duplicate, constraint, and voice checks.
+
 Checks performed (streamed incrementally across chunks and `segments.jsonl` for bounded memory):
-1. **Structural unit count**: pages (PDF), slides (PPTX), sheets (XLSX), cues (SRT/VTT), messages (PO), XHTML documents (EPUB).
+1. **Structural unit count**: pages (PDF), slides (PPTX), sheets (XLSX), cues (SRT/VTT/ASS), messages (PO), XHTML documents (EPUB).
 2. **Numbers**: compares numeric token sets (ignoring differences in thousand/decimal separators).
-3. **Placeholders & tags**: `{x}`, `{{x}}`, `%s`, `%1$s`, HTML/XML tags.
+3. **Placeholders & tags**: `{x}`, `{{x}}`, `%s`, `%1$s`, `{0:N2}`, RPG Maker codes (`\C[n]`, `\N[n]`), BBCode/Unity/Ren'Py tags, web template tags (`{% ... %}`), HTML/XML tags.
 4. **URLs**: ensures no source URL is missing or altered.
-5. **Glossary**: forbidden translations → ERROR; source terms without a matching target equivalent → WARNING.
-6. **Duplicate segment consistency**: detects identical normalized masked source segments mapped to different non-empty translations when `--result` or `--segments`/`--translations` is passed.
-7. **Leftover source text**: heuristic detection of lines still dominated by source-language stopwords or ASCII Latin blocks in non-Latin targets (such as `ja`, `zh`, `ko`, `ar`).
-8. **Adaptive length ratio**: `expansion_bounds(src_lang, tgt_lang)` adapts thresholds to the language pair (e.g., `0.75–1.60` for `en -> id`, `0.60–1.35` for `id -> en`, `0.20–1.00` for `en -> ja` CJK, `0.55–1.50` for RTL targets) on documents > 200 characters.
-9. **RTL & typography checks**: for RTL target languages (`ar`, `he`, `fa`, `ur`), verifies RTL script characters and emits a manual bidi/RTL reminder; also runs deterministic pack typography checks (quotes, CJK punctuation/width, French spacing).
-10. **Format-specific QA**: JSON/YAML/Android XML structural validity, subtitle timestamp integrity & reading speed matching the target script (max 2 lines; **18 chars/line & ≤ 12 chars/sec** for CJK such as `ja`/`zh`/`ko`; **42 chars/line & ≤ 17 chars/sec** for Latin/other scripts).
-11. **Spelling (optional)**: runs when `hunspell` and the target language's `hunspell_dict` dictionary (e.g., `id_ID`, `en_US`) are installed on the system.
+5. **Glossary**: forbidden translations → ERROR; source terms without a matching target equivalent → WARNING (with script-aware matching across both space-delimited Latin and no-space scripts such as CJK, Thai, Lao, Khmer, Myanmar, and Tibetan).
+6. **Duplicate segment consistency (single-file & cross-file)**: detects identical normalized masked source segments mapped to different non-empty translations across a document or project folder.
+7. **Segment constraints (`max_chars` / `max_lines` / `max_bytes`)**: validates translated segments against per-segment style limits (e.g., CSV `max_chars` columns) or `tlate.toml` constraints, accurately checking byte lengths and encodability under `--encoding` (e.g., `shift_jis`, `utf-16-le`, `utf-8`).
+8. **Light Voice & Register consistency (`--voice-bible` / combined `glossary.md`)**: checks translated segments against speaker-specific (`style.speaker`) and global avoided terms declared in `voice-bible.md` without noisy false positives on general prose descriptions.
+9. **Cross-language CLDR / Gettext plural category validation**: checks PO (`msgstr[0..N-1]` matching target `nplurals`), Flutter ARB (`{..., plural, ...}` ICU categories), Android XML (`<plurals><item quantity="...">`), and Apple XCStrings (`variations.plural`) against target CLDR plural categories (e.g., `other` for `ja`/`id`/`zh`, `one`/`other` for `en`/`de`, `one`/`few`/`many`/`other` for `ru`/`pl`, `zero`/`one`/`two`/`few`/`many`/`other` for `ar`).
+10. **Leftover source text**: heuristic detection of lines still dominated by source-language stopwords or ASCII Latin blocks in non-Latin targets (such as `ja`, `zh`, `ko`, `ar`).
+11. **Adaptive length ratio**: `expansion_bounds(src_lang, tgt_lang)` adapts thresholds to the language pair (e.g., `0.75–1.60` for `en -> id`, `0.60–1.35` for `id -> en`, `0.20–1.00` for `en -> ja` CJK, `0.55–1.50` for RTL targets) on documents > 200 characters.
+12. **RTL & typography checks**: for RTL target languages (`ar`, `he`, `fa`, `ur`), verifies RTL script characters and emits a manual bidi/RTL reminder; also runs deterministic pack typography checks (quotes, CJK punctuation/width, French spacing).
+13. **Format-specific QA**: JSON/YAML/Android XML structural validity, subtitle timestamp integrity & reading speed matching the target script (max 2 lines; **18 chars/line & ≤ 12 chars/sec** for CJK such as `ja`/`zh`/`ko`; **42 chars/line & ≤ 17 chars/sec** for Latin/other scripts).
+14. **Spelling (optional)**: runs when `hunspell` and the target language's `hunspell_dict` dictionary (e.g., `id_ID`, `en_US`) are installed on the system.
 
 Add `--strict` to make warnings also exit with code `1`.
 

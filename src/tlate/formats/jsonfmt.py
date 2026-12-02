@@ -129,6 +129,16 @@ class JsonHandler(InPlaceTextHandler):
     def _context_for(self, data, path: tuple[str | int, ...]) -> str | None:
         return None
 
+    def extract(self, path: Path, *, config=None) -> list[Segment]:
+        segs = super().extract(path)
+        if config is not None:
+            for seg in segs:
+                key_path = seg.loc.get("key") or seg.style.get("key")
+                if key_path and not config.key_allowed(str(key_path)):
+                    seg.status = "skip"
+                    seg.skip_reason = "excluded_by_config"
+        return segs
+
     def parse(self, doc: TextDoc, path: Path) -> list[Segment]:
         data = json.loads(doc.text)
         segs: list[Segment] = []

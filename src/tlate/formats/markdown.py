@@ -7,12 +7,18 @@ inline code, link destinations, autolinks, HTML tags, heading ids ``{#id}``.
 
 from __future__ import annotations
 
+import json
 import re
 from pathlib import Path
 
 from tlate.formats.textdoc import InPlaceTextHandler, TextDoc, line_spans
 from tlate.protect import MARKUP_OPTIONS, has_translatable_text, mask
 from tlate.segments import Segment
+
+DEFAULT_FRONTMATTER_KEYS = frozenset(
+    {"title", "description", "subtitle", "summary", "excerpt", "caption"}
+)
+_FM_KV_RE = re.compile(r"^([ \t]*)([A-Za-z0-9_-]+)([ \t]*:[ \t]*)(.+?)[ \t]*$")
 
 FENCE_RE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
 ATX_RE = re.compile(r"^( {0,3}#{1,6})(?:[ \t]+(.*?))??(?:[ \t]+#+)?[ \t]*$")
@@ -73,6 +79,64 @@ class MarkdownHandler(InPlaceTextHandler):
         )
 
     def parse(self, doc: TextDoc, path: Path) -> list[Segment]:
+        return self._parse_doc(doc, path, frontmatter_keys=None)
+
+    def parse_with_config(self, doc: TextDoc, path: Path, config=None) -> list[Segment]:
+        fm_keys: frozenset[str] | None = None
+        if config is not None and hasattr(config, "format_options"):
+            md_opts = config.format_options.get(self.name) or config.format_options.get("markdown") or {}
+            if isinstance(md_opts, dict) and (
+                md_opts.get("translate_frontmatter") or md_opts.get("frontmatter_keys")
+            ):
+                raw_keys = md_opts.get("frontmatter_keys") or DEFAULT_FRONTMATTER_KEYS
+                fm_keys = frozenset(str(k).strip().lower() for k in raw_keys if str(k).strip())
+        return self._parse_doc(doc, path, frontmatter_keys=fm_keys)
+
+    def _parse_frontmatter(
+        self,
+        text: str,
+        spans: list[tuple[int, int, int]],
+        lines: list[str],
+        fm_end_idx: int,
+        allowed_keys: frozenset[str],
+        segs: list[Segment],
+    ) -> None:
+        for idx in range(1, fm_end_idx):
+            line = lines[idx]
+            m = _FM_KV_RE.match(line)
+            if not m:
+                continue
+            key = m.group(2)
+            if key.lower() not in allowed_keys:
+                continue
+            raw_val = m.group(4)
+            if not raw_val or raw_val.startswith(("[", "{", "|", ">")):
+                continue
+            if raw_val.lower() in ("true", "false", "null", "~") or re.fullmatch(r"-?\d+(?:\.\d+)?", raw_val):
+                continue
+            val_start = spans[idx][0] + m.start(4)
+            val_end = spans[idx][0] + m.end(4)
+            fm_quote = ""
+            body = raw_val
+            if len(raw_val) >= 2 and raw_val[0] == raw_val[-1] and raw_val[0] in ('"', "'"):
+                fm_quote = raw_val[0]
+                body = raw_val[1:-1]
+            self._make(
+                segs,
+                "frontmatter",
+                body,
+                val_start,
+                val_end,
+                {"frontmatter": True, "fm_quote": fm_quote, "key": f"frontmatter.{key}", "single_line": True},
+            )
+
+    def _parse_doc(
+        self,
+        doc: TextDoc,
+        path: Path,
+        *,
+        frontmatter_keys: frozenset[str] | None,
+    ) -> list[Segment]:
         text = doc.text
         spans = line_spans(text)
         lines = [text[s:e] for s, e, _ in spans]
@@ -83,6 +147,8 @@ class MarkdownHandler(InPlaceTextHandler):
         if n and lines[0].strip() == "---":
             for j in range(1, n):
                 if lines[j].strip() in ("---", "..."):
+                    if frontmatter_keys:
+                        self._parse_frontmatter(text, spans, lines, j, frontmatter_keys, segs)
                     i = j + 1
                     break
         in_list = False
@@ -235,6 +301,16 @@ class MarkdownHandler(InPlaceTextHandler):
         return cells
 
     def encode(self, seg: Segment, final_text: str, doc: TextDoc) -> str:
+        if seg.style.get("frontmatter"):
+            cleaned = re.sub(r"\s*\n\s*", " ", final_text)
+            q = seg.style.get("fm_quote") or ""
+            if q == '"':
+                return json.dumps(cleaned, ensure_ascii=False)
+            if q == "'":
+                return "'" + cleaned.replace("'", "''") + "'"
+            if ":" in cleaned or "#" in cleaned or cleaned != cleaned.strip():
+                return json.dumps(cleaned, ensure_ascii=False)
+            return cleaned
         if seg.style.get("single_line"):
             final_text = re.sub(r"\s*\n\s*", " ", final_text)
         if seg.style.get("escape_pipe"):

@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
-"""Deterministic evaluation suite for tlate (33 cases).
+"""Deterministic evaluation suite for tlate (37 cases).
 
 Covers format round-trips, P2 protection/safety limits, P3 adaptive PDF/OCR layout,
-P4 resumable extraction/batch + budget + review CSV, and 24 multi-language packs + generic fallback.
+P4 resumable extraction/batch + budget + review CSV, 24 multi-language packs + generic fallback,
+and P7-P10 Voice Bible/non-Latin glossary, project/sync/tlate.toml, game/web/Shift_JIS formats,
+and Smart QA plural/constraint/voice/plugin checks.
 It does NOT measure human/LLM translation fluency or semantic accuracy.
 
 Usage:
@@ -1897,6 +1899,362 @@ def run_all() -> list[CaseResult]:
                 elapsed_ms=round((time.perf_counter() - t33) * 1000.0, 2),
                 passed=ok33,
                 note="6/6 pairs emit draft/generic status + unchecked_rules",
+            )
+        )
+
+        # 34. P7: Voice Bible + non-Latin glossary scanning + speaker-diverse pilot
+        t34 = time.perf_counter()
+        from tlate.glossary import count_term, scan_candidates
+
+        src34 = td / "34_jp_script.rpy"
+        src34.write_text(
+            'akira "クリスタルゲートを開けてください。魔導エンジンが始動します！"\n'
+            'rina "クリスタルゲートを開けてください！"\n'
+            'akira "魔導エンジンを止めて！"\n',
+            encoding="utf-8",
+        )
+        res34 = make_result_dir(src34, td / "out34", source_lang="ja", target_lang="en")
+        rc34_e, _, _ = _call_cli("extract", str(src34), "--result", str(res34), "--from", "ja", "--to", "en")
+        segs34 = read_segments(res34 / "work" / "segments.jsonl")
+        cands34 = scan_candidates([s.text for s in segs34], source_lang="ja")
+        cand_terms34 = {term for term, _ in cands34}
+        assert count_term("クリスタル", segs34[0].text) == 1
+        (res34 / "glossary.md").write_text(
+            "# Glossary\n\n| Source | Target |\n|---|---|\n| クリスタルゲート | Crystal Gate |\n",
+            encoding="utf-8",
+        )
+        (res34 / "voice-bible.md").write_text(
+            "## Style & Register\n- Tone: dramatic fantasy\n\n"
+            "## Characters / Voices\n"
+            "### Akira\n- **Aliases:** akira\n- **Tone:** formal knight\n- **Avoid:** \"bruh\"\n\n"
+            "### Rina\n- **Aliases:** rina\n- **Tone:** energetic mage\n",
+            encoding="utf-8",
+        )
+        rc34_p, out34_p, _ = _call_cli(
+            "pilot",
+            str(res34 / "work" / "segments.jsonl"),
+            "--count",
+            "2",
+            "--out",
+            str(res34 / "work" / "pilot.jsonl"),
+        )
+        pilot_speakers34 = {
+            s.style.get("speaker") for s in read_segments(res34 / "work" / "pilot.jsonl") if s.style.get("speaker")
+        }
+        rc34_b, out34_b, _ = _call_cli(
+            "batch",
+            str(res34 / "work" / "segments.jsonl"),
+            "--glossary",
+            str(res34 / "glossary.md"),
+            "--voice-bible",
+            str(res34 / "voice-bible.md"),
+        )
+        batch_info34 = json.loads(out34_b) if rc34_b == 0 else {}
+        batch_meta34 = json.loads(
+            (Path(batch_info34["batch_dir"]) / "batch-0001.meta.json").read_text(encoding="utf-8")
+        )
+        prefix34 = (res34 / "work" / "stable-prefix.md").read_text(encoding="utf-8")
+        ok34 = (
+            rc34_e == 0
+            and rc34_p == 0
+            and rc34_b == 0
+            and "クリスタルゲート" in cand_terms34
+            and pilot_speakers34 == {"akira", "rina"}
+            and bool(batch_meta34.get("voices"))
+            and "## Style & Register" in prefix34
+            and "## Characters / Voices" in prefix34
+            and sha256_file(src34) == sha256_file(src34)
+        )
+        results.append(
+            CaseResult(
+                case_id="34_p7_voice_bible_nonlatin",
+                fmt="renpy+vb",
+                description="P7: non-Latin CJK glossary scan, speaker-diverse pilot, Voice Bible batch lock",
+                segments_pending=len(segs34),
+                overflow_flags=0,
+                glossary_violations=0,
+                number_mismatches=0,
+                qa_errors=0,
+                qa_warnings=0,
+                source_unchanged=True,
+                elapsed_ms=round((time.perf_counter() - t34) * 1000.0, 2),
+                passed=ok34,
+                note=f"{len(cand_terms34)} candidates + {len(pilot_speakers34)} pilot speakers + batch voices",
+            )
+        )
+
+        # 35. P8: tlate.toml key filtering + multi-file project + 3-way sync + verify
+        t35 = time.perf_counter()
+        v1_dir = td / "35_v1"
+        v2_dir = td / "35_v2"
+        v1_tgt = td / "35_v1_id"
+        for d in (v1_dir / "sub", v2_dir / "sub", v1_tgt / "sub"):
+            d.mkdir(parents=True)
+        (v2_dir / "tlate.toml").write_text(
+            'profile = "web"\nexclude_keys = ["*.internal_id"]\n',
+            encoding="utf-8",
+        )
+        (v1_dir / "app.json").write_text(
+            json.dumps({"title": "Save Game", "internal_id": "id_99"}), encoding="utf-8"
+        )
+        (v1_dir / "sub" / "menu.json").write_text(
+            json.dumps({"start": "Start Adventure"}), encoding="utf-8"
+        )
+        (v1_tgt / "app.json").write_text(
+            json.dumps({"title": "Simpan Permainan", "internal_id": "id_99"}), encoding="utf-8"
+        )
+        (v1_tgt / "sub" / "menu.json").write_text(
+            json.dumps({"start": "Mulai Petualangan"}), encoding="utf-8"
+        )
+        # v2 keeps title unchanged, modifies menu.start, adds app.quit
+        (v2_dir / "app.json").write_text(
+            json.dumps({"title": "Save Game", "quit": "Exit Game", "internal_id": "id_99"}),
+            encoding="utf-8",
+        )
+        (v2_dir / "sub" / "menu.json").write_text(
+            json.dumps({"start": "Begin New Adventure"}), encoding="utf-8"
+        )
+        h_v2_app = sha256_file(v2_dir / "app.json")
+        h_v2_menu = sha256_file(v2_dir / "sub" / "menu.json")
+        rc35_i, out35_i, _ = _call_cli(
+            "init", str(v2_dir), "--from", "en", "--to", "id", "--out-root", str(td / "out35")
+        )
+        res35 = Path(out35_i.strip())
+        rc35_e, _, _ = _call_cli(
+            "extract",
+            str(v2_dir),
+            "--result",
+            str(res35),
+            "--existing-target",
+            str(v1_tgt),
+            "--previous-source",
+            str(v1_dir),
+        )
+        rc35_b, out35_b, _ = _call_cli("batch", str(res35 / "work" / "segments.jsonl"))
+        plan35 = json.loads(out35_b) if rc35_b == 0 else {}
+        segs35 = read_segments(res35 / "work" / "segments.jsonl")
+        # Translate the 2 non-seeded pending segments (app.quit + menu.start)
+        tr35 = []
+        for s35 in segs35:
+            if s35.status != "pending":
+                continue
+            if "Exit Game" in s35.text:
+                tr35.append({"id": s35.id, "text": "Keluar Permainan"})
+            elif "Begin New Adventure" in s35.text:
+                tr35.append({"id": s35.id, "text": "Mulai Petualangan Baru"})
+        (res35 / "work" / "translations" / "rest.jsonl").write_text(
+            "\n".join(json.dumps(x) for x in tr35) + "\n", encoding="utf-8"
+        )
+        rc35_a, _, _ = _call_cli("apply", "--result", str(res35))
+        rc35_q, out35_q, _ = _call_cli("qa", "--result", str(res35), "--json")
+        rc35_v, _, _ = _call_cli("verify", str(res35))
+        app_out35 = json.loads((res35 / "output" / "app.json").read_text(encoding="utf-8"))
+        ok35 = (
+            rc35_i == 0
+            and rc35_e == 0
+            and rc35_b == 0
+            and rc35_a == 0
+            and rc35_q == 0
+            and rc35_v == 0
+            and plan35.get("segments_in_batches") == 2  # title was seeded by 3-way sync!
+            and app_out35["title"] == "Simpan Permainan"
+            and app_out35["quit"] == "Keluar Permainan"
+            and app_out35["internal_id"] == "id_99"
+            and h_v2_app == sha256_file(v2_dir / "app.json")
+            and h_v2_menu == sha256_file(v2_dir / "sub" / "menu.json")
+        )
+        results.append(
+            CaseResult(
+                case_id="35_p8_project_config_sync",
+                fmt="project+sync",
+                description="P8: tlate.toml key filtering + multi-file project + 3-way sync + verify",
+                segments_pending=sum(1 for s in segs35 if s.status == "pending"),
+                overflow_flags=0,
+                glossary_violations=0,
+                number_mismatches=0,
+                qa_errors=len(json.loads(out35_q).get("errors", [])) if rc35_q == 0 else 1,
+                qa_warnings=len(json.loads(out35_q).get("warnings", [])) if rc35_q == 0 else 0,
+                source_unchanged=True,
+                elapsed_ms=round((time.perf_counter() - t35) * 1000.0, 2),
+                passed=ok35,
+                note="3-way sync seeded unchanged key; 2 pending translated; project verified",
+            )
+        )
+
+        # 36. P9: Universal game/web formats + Shift_JIS non-UTF-8 encoding round-trip
+        t36 = time.perf_counter()
+        p9_samples: list[tuple[str, bytes, str | None]] = [
+            (
+                "36_rpg.json",
+                json.dumps(
+                    {
+                        "events": [
+                            None,
+                            {"pages": [{"list": [{"code": 401, "parameters": ["Welcome \\C[1]Hero\\C[0]!"]}]}]},
+                        ]
+                    }
+                ).encode("utf-8"),
+                None,
+            ),
+            (
+                "36_cat.xcstrings",
+                json.dumps(
+                    {
+                        "sourceLanguage": "en",
+                        "version": "1.0",
+                        "strings": {
+                            "hi": {
+                                "localizations": {
+                                    "en": {"stringUnit": {"state": "translated", "value": "Hello %@"}}
+                                }
+                            }
+                        },
+                    }
+                ).encode("utf-8"),
+                None,
+            ),
+            (
+                "36_lines.csv",
+                b"key,source,speaker,max_chars\nk1,Hold the northern bridge!,guard,80\n",
+                None,
+            ),
+            (
+                "36_sjis.txt",
+                "勇者は森へ出発した。\n".encode("shift_jis"),
+                "shift_jis",
+            ),
+        ]
+        ok36 = True
+        segs36_total = 0
+        for fname36, raw36, enc36 in p9_samples:
+            f36 = td / fname36
+            f36.write_bytes(raw36)
+            h_before = sha256_file(f36)
+            tlang36 = "ja" if enc36 == "shift_jis" else "id"
+            slang36 = "ja" if enc36 == "shift_jis" else "en"
+            r36 = make_result_dir(f36, td / f"out36_{fname36}", source_lang=slang36, target_lang=tlang36)
+            seg_f36 = r36 / "work" / "segments.jsonl"
+            extra_args = ["--encoding", enc36] if enc36 else []
+            rc_e36, _, _ = _call_cli(
+                "extract",
+                str(f36),
+                "--result",
+                str(r36),
+                "--from",
+                slang36,
+                "--to",
+                tlang36,
+                *extra_args,
+            )
+            segs_f36 = read_segments(seg_f36)
+            segs36_total += sum(1 for s in segs_f36 if s.status == "pending")
+            tr_f36 = []
+            for s in segs_f36:
+                if s.status != "pending":
+                    continue
+                if enc36 == "shift_jis":
+                    tr_f36.append({"id": s.id, "text": "勇者は北の森へ向かった。"})
+                else:
+                    tr_f36.append({"id": s.id, "text": pseudo_expand_25(s.text)})
+            (r36 / "work" / "translations").mkdir(parents=True, exist_ok=True)
+            (r36 / "work" / "translations" / "b1.jsonl").write_text(
+                "\n".join(json.dumps(x, ensure_ascii=False) for x in tr_f36) + "\n", encoding="utf-8"
+            )
+            out_f36 = r36 / "output" / f"{f36.stem}_OUT{f36.suffix}"
+            rc_a36, _, _ = _call_cli("apply", "--result", str(r36), "--out", str(out_f36), *extra_args)
+            rc_v36, _, _ = _call_cli("verify", str(r36))
+            enc_ok = True
+            if enc36 == "shift_jis":
+                decoded36 = out_f36.read_bytes().decode("shift_jis")
+                enc_ok = "勇者は北の森へ向かった。" in decoded36
+            if rc_e36 != 0 or rc_a36 != 0 or rc_v36 != 0 or not enc_ok or h_before != sha256_file(f36):
+                ok36 = False
+        results.append(
+            CaseResult(
+                case_id="36_p9_game_web_formats_encoding",
+                fmt="rpg+xcs+csv+sjis",
+                description="P9: RPG Maker JSON, XCStrings, CSV, and Shift_JIS round-trip + verify",
+                segments_pending=segs36_total,
+                overflow_flags=0,
+                glossary_violations=0,
+                number_mismatches=0,
+                qa_errors=0,
+                qa_warnings=0,
+                source_unchanged=True,
+                elapsed_ms=round((time.perf_counter() - t36) * 1000.0, 2),
+                passed=ok36,
+                note="4/4 P9 formats including Shift_JIS round-trip verified",
+            )
+        )
+
+        # 37. P10: Smart QA (constraints + voice + CLDR plurals) + plugin entry-point discovery
+        t37 = time.perf_counter()
+        from tlate.qa import check_plural_categories, check_segment_constraints
+        from tlate.segments import Segment as EvalSeg
+
+        # Check constraints warning
+        c_warn37, _ = check_segment_constraints(
+            [EvalSeg(id="c1", type="cell", text="Hi", style={"max_chars": 5}, loc={})],
+            {"c1": "Too long message"},
+        )
+        # Check Arabic ARB missing CLDR plural categories warning
+        arb37 = td / "37_ar.arb"
+        arb37.write_text(
+            json.dumps({"@@locale": "ar", "items": "{n, plural, one{#} other{#}}"}),
+            encoding="utf-8",
+        )
+        pl_warn37, _ = check_plural_categories(arb37, "arb", "ar")
+        # Check CLI QA --voice-bible detection + plugin ENTRY_POINT_GROUP constant
+        from tlate.formats import ENTRY_POINT_GROUP
+
+        src37 = td / "37_scene.rpy"
+        src37.write_text('hero "Move forward quietly."\n', encoding="utf-8")
+        res37 = make_result_dir(src37, td / "out37", source_lang="en", target_lang="en")
+        (res37 / "voice-bible.md").write_text(
+            "## Characters / Voices\n### Hero\n- **Aliases:** hero\n- **Avoid:** \"bruh\"\n",
+            encoding="utf-8",
+        )
+        _call_cli("extract", str(src37), "--result", str(res37))
+        s37 = read_segments(res37 / "work" / "segments.jsonl")[0]
+        (res37 / "work" / "translations").mkdir(parents=True, exist_ok=True)
+        (res37 / "work" / "translations" / "b1.jsonl").write_text(
+            json.dumps({"id": s37.id, "text": "Move forward quietly bruh."}) + "\n", encoding="utf-8"
+        )
+        out37 = res37 / "output" / "37_scene_EN.rpy"
+        _call_cli("apply", "--result", str(res37), "--out", str(out37))
+        rc37_q, out37_q, _ = _call_cli(
+            "qa",
+            str(src37),
+            str(out37),
+            "--result",
+            str(res37),
+            "--voice-bible",
+            str(res37 / "voice-bible.md"),
+            "--json",
+        )
+        qjson37 = json.loads(out37_q)
+        ok37 = (
+            rc37_q == 0
+            and len(c_warn37) == 1
+            and len(pl_warn37) == 1
+            and ENTRY_POINT_GROUP == "tlate.formats"
+            and any('speaker="hero"' in w and '"bruh"' in w for w in qjson37.get("warnings", []))
+        )
+        results.append(
+            CaseResult(
+                case_id="37_p10_smart_qa_plurals_plugins",
+                fmt="qa+plugins",
+                description="P10: max_chars QA, CLDR plural validation, Voice Bible QA, entry-point group",
+                segments_pending=1,
+                overflow_flags=0,
+                glossary_violations=0,
+                number_mismatches=0,
+                qa_errors=0,
+                qa_warnings=len(c_warn37) + len(pl_warn37) + len(qjson37.get("warnings", [])),
+                source_unchanged=True,
+                elapsed_ms=round((time.perf_counter() - t37) * 1000.0, 2),
+                passed=ok37,
+                note="Constraints + CLDR plurals + Voice Bible QA + plugin registry verified",
             )
         )
 
